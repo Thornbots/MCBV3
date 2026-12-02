@@ -1,0 +1,92 @@
+#include "OdometrySubsystem.hpp"
+#include "OdometryUnit.hpp"
+#include "OdometrySubsystemConstants.hpp"
+#include "controllers/OdoController.hpp"
+
+
+class i2cOdometry : public OdometryUnit
+{
+    public:
+        src::Drivers* drivers;
+        tap::motor::DjiMotor* odoMotor;
+        subsystems::OdoController odoController;  // default constructor
+
+
+        float odoMotorVoltage, driveTrainEncoder, odoEncoderCache, driveTrainAngularVelocity, odoAngleRelativeWorld, odoAngularVelocity;
+        bool odoMotorEnabled = false;
+
+        Vector2d odoOffset = Vector2d(0, 0);
+        float encoderOffsetOdo = odo::ODO_OFFSET;
+
+    
+    public:
+    
+        i2cOdometry(src::Drivers* drivers, tap::motor::DjiMotor* odoMotor);
+
+        void Initialize(){
+            odoMotor->initialize();
+        }
+
+
+
+        // gets the actual encoder value x. doesn't change after relocalize
+        float getRawX(){ return drivers->i2c.odom.getX(); }
+        // gets the actual encoder value y. doesn't change after relocalize
+        float getRawY(){ return drivers->i2c.odom.getY(); }
+
+
+        float getXVel(){ return drivers->i2c.odom.getXVel(); }
+        float getYVel(){ return drivers->i2c.odom.getYVel(); }
+
+
+
+
+
+        float getOdoVel(){ return odoMotor->getEncoder()->getVelocity(); }
+        
+        float getOdoEncoderValue() { return std::fmod(odoMotor->getEncoder()->getPosition().getUnwrappedValue() + encoderOffsetOdo, 2 * PI); }
+
+
+        
+        void updateMotor(float targetOdo, float odoAngleRelativeWorld, float odoVelRelativeWorld, float driveTrainAngularVelocity) {
+            odoMotorEnabled = true;
+            odoMotorVoltage = getOdoVoltage(driveTrainAngularVelocity, std::fmod(odoAngleRelativeWorld, 2 * PI), odoVelRelativeWorld, targetOdo, 0, odo::dt);
+            odoMotor->setDesiredOutput(odoMotorVoltage);
+
+        }
+
+        void stopMotors() {
+            odoMotorEnabled = false;
+            odoMotorVoltage = 0;
+
+            odoController.clearBuildup();
+        }
+
+
+        int getOdoVoltage(
+            [[maybe_unused]] float driveTrainAngularVelocity,
+            [[maybe_unused]] float odoAngleRelativeWorld,
+            [[maybe_unused]] float odoAngularVelocity,
+            [[maybe_unused]] float desiredAngleWorld,
+            [[maybe_unused]] float inputVel,
+            [[maybe_unused]] float dt) {
+        #if defined(odo_sysid)
+            voltageOdo = distOdo(gen);
+            velocityOdo = odoAngularVelocity;
+            return voltageOdo;
+        #elif defined(drivetrain_sysid)
+            return 0;
+        #else
+            return 1000 * odoController.calculate(odoAngleRelativeWorld, odoAngularVelocity, driveTrainAngularVelocity, desiredAngleWorld, inputVel, dt);
+        #endif
+        }
+
+
+
+
+
+
+
+
+
+};

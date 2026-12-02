@@ -29,10 +29,10 @@ public:
     };
     
     void execute() override {
-        odoAngleRelativeWorld = gimbal->getYawAngleRelativeWorld() - gimbal->getYawEncoderValue() + odometry->getOdoEncoderValue();
-        odoVelRelativeWorld = drivers->bmi088.getGz() - gimbal->getYawVel() + odometry->getOdoVel();
+        odoAngleRelativeWorld = gimbal->getYawAngleRelativeWorld() - gimbal->getYawEncoderValue() + odometry->odoUnit->getOdoEncoderValue();
+        odoVelRelativeWorld = drivers->bmi088.getGz() - gimbal->getYawVel() + odometry->odoUnit->getOdoVel();
         float dtAngularVelo = drivers->bmi088.getGz() - gimbal->getYawVel();
-        odometry->updateMotor(-dtAngularVelo/200, odoAngleRelativeWorld, odoVelRelativeWorld, dtAngularVelo);
+        odometry->odoUnit->updateMotor(-dtAngularVelo/200, odoAngleRelativeWorld, odoVelRelativeWorld, dtAngularVelo);
     };
 
     void end(bool) override {};

@@ -17,8 +17,6 @@ class DrivetrainSubsystem : public tap::control::Subsystem
 private:                                            // Private Variables
     src::Drivers* drivers;
 
-    tap::motor::DjiMotor* motorArray[4];
-
     Pose2d lastDrive;
 
     float motorCurrent[4] = {0.0f,0.0f,0.0f,0.0f};
@@ -38,7 +36,9 @@ public:  // Public Methods
     float powerLimit; //default value
     float angularVel;
     DrivetrainSubsystem(src::Drivers* driver, tap::motor::DjiMotor* motorOne, tap::motor::DjiMotor* motorTwo, tap::motor::DjiMotor* motorThree, tap::motor::DjiMotor* motorFour);
-    
+    tap::motor::DjiMotor* motorArray[4];
+
+
     // ~DrivetrainSubsystem() override {}  // Intentionally blank
 
     float imuAngle;

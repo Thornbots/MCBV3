@@ -36,7 +36,7 @@ public:
 TEST(OdometryFramesTest, RelocalizationChangesNavigationButPreservesRawAim) {
     src::Drivers drivers;
     hosted::sensors = {};
-    subsystems::OdometrySubsystem odometry(&drivers, nullptr);
+    subsystems::OdometrySubsystem odometry(&drivers, nullptr, nullptr);
     const float rawX = odometry.getAimX();
     const float rawY = odometry.getAimY();
     EXPECT_FLOAT_EQ(rawX, 0.0f);
