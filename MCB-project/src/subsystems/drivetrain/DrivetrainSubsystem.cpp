@@ -37,9 +37,10 @@ float calculateCurrent(float time) {
 DrivetrainSubsystem::DrivetrainSubsystem(src::Drivers* drivers, tap::motor::DjiMotor* motorOne, tap::motor::DjiMotor* motorTwo, tap::motor::DjiMotor* motorThree, tap::motor::DjiMotor* motorFour)
     : tap::control::Subsystem(drivers),
       drivers(drivers),
-      motorArray{motorOne, motorTwo, motorThree, motorFour},
       rotationPIDController(drivetrainPIDConfig),
-      powerLimit(DEFAULT_POWER_LIMIT) {}
+      powerLimit(DEFAULT_POWER_LIMIT),
+      motorArray{motorOne, motorTwo, motorThree, motorFour}
+      {}
 
 void DrivetrainSubsystem::initialize() {
     drivers->commandScheduler.registerSubsystem(this);
