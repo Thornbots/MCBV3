@@ -94,6 +94,7 @@ private:
     TargetInput held_{};
     Plan solved_{};
     uint32_t received_ms_ = 0, solved_ms_ = 0;
+    std::optional<uint32_t> jump_ms_;  // last chase-mode aim jump past jump_hold_m
     bool dirty_ = false, replanned_ = false;
 };
 }  // namespace aim

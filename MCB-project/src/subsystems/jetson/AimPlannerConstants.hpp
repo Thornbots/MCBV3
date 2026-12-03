@@ -14,6 +14,10 @@ struct AimTuning {
     float panel_switch_margin_rad = 0.3f;
     float spin_enter_rad_s = 3.0f;
     float spin_exit_rad_s = 2.0f;
+    // Chase-mode consistency hold: no fire for jump_hold_s after a new state moves the
+    // aim point more than jump_hold_m from where the previous plan put it (0 = off).
+    float jump_hold_m = 0.0f;
+    float jump_hold_s = 0.0f;
     float v_muzzle_mps = 22.0f;
     BallisticModel ballistics{};
 };

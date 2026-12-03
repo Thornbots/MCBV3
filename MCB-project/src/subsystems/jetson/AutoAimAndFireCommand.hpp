@@ -88,6 +88,11 @@ private:
 #else
     static constexpr int FIRING_LATENCY_TIME = 80;
 #endif
+#if defined(SENTRY)
+    // Chase-mode jump hold, about the yaw loop's settling; see README.md#chase-jump-hold.
+    static constexpr float AIM_JUMP_HOLD_M = 0.010f;
+    static constexpr float AIM_JUMP_HOLD_S = 0.060f;
+#endif
     
 
     

@@ -517,6 +517,22 @@ predicted impact misses the outline; if the shot still hits an edge or corner,
 take it. No valid forward intersection, a back-face/degenerate intersection or
 a nonfinite solution means no shot.
 
+<a id="chase-jump-hold"></a>
+**Chase-mode jump hold (sentry).** When a new same-track TARGET_STATE moves a
+non-spinning plan's aim point more than `jump_hold_m` (10 mm) away from where the
+previous plan, carried at its rates, had it, no fire request goes out for
+`jump_hold_s` (60 ms, about the yaw loop's settling after such a step). The
+spinning hold-the-line mode is exempt. Successive estimates that disagree mean the
+tracker has not settled, typically just after acquisition while both robots drive,
+and the head is still chasing the stepped plan. In sim drive shots fired within
+about 65 ms of such a jump hit 12 of 27 times, and later shots hit 16 of 16.
+On 15 tuning and 15 held-out hosted `mcb_match` encounters the hold raised drive
+valid contacts from 64.1% / 62.0% to 88.7% / 90.8%. Drive hits/s fell 44% / 37%,
+and time to defeat both opponents rose 8.8% / 2.6%
+([investigation](../../docs/investigations/drive-hits-2026-12-03.html)). Infantry and
+hero keep both values at 0 (off). The window needs the robot's gimbal settling
+([ROBOT_TESTS B-jump-hold](../../docs/ROBOT_TESTS.md#moving-aim)).
+
 Evaluate the selected mode's shot window for a shot exiting at `now + L` and impacting at
 `now + L + flight_time`. Fire only when that window and the on-target gate both
 pass in the current 1 ms control cycle. Advance the last plan with its rates
