@@ -34,6 +34,10 @@ aim::AimTuning AutoAimAndFireCommand::makeTuning() {
     t.firmware_latency_s = FIRING_LATENCY_TIME * 0.001f;
     t.v_muzzle_mps = initialShotVelocity;
     t.ballistics = Projections::ballisticModel(initialShotVelocity);
+#if defined(SENTRY)
+    t.jump_hold_m = AIM_JUMP_HOLD_M;
+    t.jump_hold_s = AIM_JUMP_HOLD_S;
+#endif
     return t;
 }
 

@@ -214,6 +214,7 @@ std::optional<Impact> predict_impact(const TargetInput& in, const Plan& plan, co
 void AimControl::reset() {
     state_ = State::WAITING;
     solved_ = {};
+    jump_ms_.reset();
     dirty_ = false;
     replanned_ = false;
     planner_.reset();
@@ -245,7 +246,13 @@ Plan AimControl::tick(uint32_t now_ms, const Vec3& pivot_now, const Vec3& shoote
     if (state_ == State::TRACKING && now_ms - received_ms_ >= 600) reset();
     if (state_ == State::WAITING) return {};
     if (dirty_ || now_ms - solved_ms_ >= static_cast<uint32_t>(tuning().replan_period_s * 1000 + 0.5f)) {
+        const Plan before = solved_;
+        const float since = (now_ms - solved_ms_) * 0.001f;
         solved_ = planner_.plan(now_ms, aged(now_ms), pivot_now, shooter_vel);
+        // A new state that moves a chase aim point says the model has not settled.
+        if (dirty_ && before.valid && solved_.valid && !before.spinning && !solved_.spinning &&
+            norm(solved_.aim - (before.aim + before.aim_rate * since)) > tuning().jump_hold_m)
+            jump_ms_ = now_ms;
         solved_ms_ = now_ms;
         dirty_ = false;
         replanned_ = true;
@@ -262,6 +269,7 @@ Plan AimControl::tick(uint32_t now_ms, const Vec3& pivot_now, const Vec3& shoote
 }
 bool AimControl::can_fire(uint32_t now_ms, const Vec3& pivot_now, const Vec3& shooter_vel, const GimbalMotion& measured) const {
     if (state_ != State::TRACKING || now_ms - received_ms_ >= 600 || dirty_) return false;
+    if (jump_ms_ && !solved_.spinning && (now_ms - *jump_ms_) * 0.001f < tuning().jump_hold_s) return false;
     const auto in = aged(now_ms);
     const auto impact = predict_impact(in, solved_, pivot_now, shooter_vel, measured, tuning());
     return impact && impact->inside && shot_window(in, solved_.panel, impact->time, pivot_now, shooter_vel, solved_.spinning, tuning());

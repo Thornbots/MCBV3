@@ -433,3 +433,36 @@ TEST(ManagedAim, FixedAimKeepsImpactAndCrossingGatesForBothSpinDirections) {
         EXPECT_FALSE(c.can_fire(1, PIVOT, {}, {p.yaw, p.pitch, p.yaw_rate, p.pitch_rate}));
     }
 }
+TEST(ManagedAim, ChaseAimJumpHoldsFireOnlyForItsWindow) {
+    AimTuning t;
+    t.jump_hold_m = .01f;
+    t.jump_hold_s = .03f;
+    AimControl c(t);
+    auto in = target();
+    c.observe(0, in);
+    auto p = c.tick(0, PIVOT, {});
+    ASSERT_TRUE(p.valid);
+    // A refresh that agrees with the previous plan keeps fire permitted.
+    c.observe(10, in);
+    p = c.tick(10, PIVOT, {});
+    EXPECT_TRUE(c.can_fire(10, PIVOT, {}, aligned(p)));
+    // A state 3 cm to the side moves the chase aim point: hold for 30 ms.
+    in.center.y += .03f;
+    c.observe(20, in);
+    p = c.tick(20, PIVOT, {});
+    ASSERT_FALSE(p.spinning);
+    EXPECT_FALSE(c.can_fire(20, PIVOT, {}, aligned(p)));
+    p = c.tick(49, PIVOT, {});
+    EXPECT_FALSE(c.can_fire(49, PIVOT, {}, aligned(p)));
+    p = c.tick(50, PIVOT, {});
+    EXPECT_TRUE(c.can_fire(50, PIVOT, {}, aligned(p)));
+    // Off by default.
+    AimControl off;
+    in = target();
+    off.observe(0, in);
+    off.tick(0, PIVOT, {});
+    in.center.y += .03f;
+    off.observe(20, in);
+    p = off.tick(20, PIVOT, {});
+    EXPECT_TRUE(off.can_fire(20, PIVOT, {}, aligned(p)));
+}
