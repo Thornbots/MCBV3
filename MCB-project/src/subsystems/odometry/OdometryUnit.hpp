@@ -3,8 +3,6 @@
 class OdometryUnit
 {
     public:
-        OdometryUnit();
-        
         virtual void refresh() = 0;
 
         

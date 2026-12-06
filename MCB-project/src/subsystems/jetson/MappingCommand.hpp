@@ -17,7 +17,7 @@ public:
                    subsystems::GimbalSubsystem* gimbal, subsystems::FlywheelSubsystem* flywheel,
                    subsystems::IndexerSubsystem* indexer, subsystems::OdometrySubsystem* odo)
         : drivers(drivers), drive(drive), gimbal(gimbal), flywheel(flywheel), indexer(indexer),
-          pointOdo(drivers, odo, gimbal) {
+          pointOdo(drivers, odo) {
         addSubsystemRequirement(drive);
         addSubsystemRequirement(gimbal);
         addSubsystemRequirement(flywheel);

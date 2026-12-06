@@ -26,7 +26,6 @@ class OdometrySubsystem : public tap::control::Subsystem
 
 private:  // Private Variables
     src::Drivers* drivers;
-    GimbalSubsystem* gimbal;
 
 
     static constexpr float targetOdoAngleWorld = 0;
@@ -55,17 +54,14 @@ private:  // Private Variables
 
     void updateAimPosition();
 
-    // gets the actual encoder value x. doesn't change after relocalize
-    float getRawX();
-    // gets the actual encoder value y. doesn't change after relocalize
-    float getRawY();
-   
 
 
     
 
 public:  // Public Methods
     OdometryUnit* odoUnit;
+    GimbalSubsystem* gimbal;
+
     OdometrySubsystem(src::Drivers* drivers, OdometryUnit* odoUnit, GimbalSubsystem* gimbal);
 
 
@@ -114,6 +110,11 @@ public:  // Public Methods
 
 
     void pointForwards();
+
+
+    float getXVel();
+    float getYVel();
+   
 };
 
 

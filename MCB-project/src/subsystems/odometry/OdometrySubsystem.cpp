@@ -89,4 +89,13 @@ void OdometrySubsystem::pointForwards() {
 }
 
 
+
+float OdometrySubsystem::getXVel(){
+    return odoUnit->getXVel();
+}
+float OdometrySubsystem::getYVel(){
+    return odoUnit->getYVel();
+}
+
+
 }
