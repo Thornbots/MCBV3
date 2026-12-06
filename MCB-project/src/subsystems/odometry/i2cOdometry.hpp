@@ -21,10 +21,17 @@ class i2cOdometry : public OdometryUnit
     
     public:
     
-        i2cOdometry(src::Drivers* drivers, tap::motor::DjiMotor* odoMotor)
-        {
+        i2cOdometry(src::Drivers* drivers, tap::motor::DjiMotor* odoMotor): drivers(drivers), odoMotor(odoMotor){
             odoMotor->initialize();
         }
+
+
+        void refresh(){
+            if(!odoMotorEnabled){
+                odoMotor->setDesiredOutput(odoMotorVoltage);
+            }
+        }
+
 
 
 
@@ -42,25 +49,7 @@ class i2cOdometry : public OdometryUnit
 
 
         float getOdoVel(){ return odoMotor->getEncoder()->getVelocity(); }
-        
         float getOdoEncoderValue() { return std::fmod(odoMotor->getEncoder()->getPosition().getUnwrappedValue() + encoderOffsetOdo, 2 * PI); }
-
-
-        
-        void updateMotor(float targetOdo, float odoAngleRelativeWorld, float odoVelRelativeWorld, float driveTrainAngularVelocity) {
-            odoMotorEnabled = true;
-            odoMotorVoltage = getOdoVoltage(driveTrainAngularVelocity, std::fmod(odoAngleRelativeWorld, 2 * PI), odoVelRelativeWorld, targetOdo, 0, odo::dt);
-            odoMotor->setDesiredOutput(odoMotorVoltage);
-
-        }
-
-        void stopMotors() {
-            odoMotorEnabled = false;
-            odoMotorVoltage = 0;
-
-            odoController.clearBuildup();
-        }
-
 
         int getOdoVoltage(
             [[maybe_unused]] float driveTrainAngularVelocity,
@@ -78,6 +67,22 @@ class i2cOdometry : public OdometryUnit
         #else
             return 1000 * odoController.calculate(odoAngleRelativeWorld, odoAngularVelocity, driveTrainAngularVelocity, desiredAngleWorld, inputVel, dt);
         #endif
+        }
+
+
+        
+        void updateMotor(float targetOdo, float odoAngleRelativeWorld, float odoVelRelativeWorld, float driveTrainAngularVelocity) {
+            odoMotorEnabled = true;
+            odoMotorVoltage = getOdoVoltage(driveTrainAngularVelocity, std::fmod(odoAngleRelativeWorld, 2 * PI), odoVelRelativeWorld, targetOdo, 0, odo::dt);
+            odoMotor->setDesiredOutput(odoMotorVoltage);
+
+        }
+
+        void stopMotors() {
+            odoMotorEnabled = false;
+            odoMotorVoltage = 0;
+
+            odoController.clearBuildup();
         }
 
 

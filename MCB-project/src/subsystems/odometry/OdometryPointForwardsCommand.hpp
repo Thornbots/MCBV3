@@ -4,23 +4,20 @@
 #include "tap/control/command.hpp"
 
 #include "subsystems/odometry/OdometrySubsystem.hpp"
-#include "subsystems/gimbal/GimbalSubsystem.hpp"
 
 #include "drivers.hpp"
 
 namespace commands
 {
 using subsystems::OdometrySubsystem;
-using subsystems::GimbalSubsystem;
 using tap::communication::serial::Remote;
 
 class OdometryPointForwardsCommand : public tap::control::Command
 {
 public:
-    OdometryPointForwardsCommand(src::Drivers* drivers, OdometrySubsystem* odometry, GimbalSubsystem* gimbal)
+    OdometryPointForwardsCommand(src::Drivers* drivers, OdometrySubsystem* odometry)
         : drivers(drivers),
-          odometry(odometry), 
-          gimbal(gimbal)
+          odometry(odometry)
     {
         addSubsystemRequirement(odometry);
     }
@@ -29,10 +26,7 @@ public:
     };
     
     void execute() override {
-        odoAngleRelativeWorld = gimbal->getYawAngleRelativeWorld() - gimbal->getYawEncoderValue() + odometry->odoUnit->getOdoEncoderValue();
-        odoVelRelativeWorld = drivers->bmi088.getGz() - gimbal->getYawVel() + odometry->odoUnit->getOdoVel();
-        float dtAngularVelo = drivers->bmi088.getGz() - gimbal->getYawVel();
-        odometry->odoUnit->updateMotor(-dtAngularVelo/200, odoAngleRelativeWorld, odoVelRelativeWorld, dtAngularVelo);
+        odometry->pointForwards();
     };
 
     void end(bool) override {};
@@ -44,8 +38,5 @@ public:
 private:
     src::Drivers* drivers;
     OdometrySubsystem* odometry;
-    GimbalSubsystem* gimbal;
-
-    float odoAngleRelativeWorld, odoVelRelativeWorld;
 };
 }  // namespace commands

@@ -1,21 +1,45 @@
 
-#include "tap/communication/serial/ref_serial_data.hpp"
-
 #include "OdometrySubsystem.hpp"
-#include "OdometrySubsystemConstants.hpp"
 
+#include "drivers.hpp"
+#include "OdometrySubsystem.hpp"
+#include "OdometryUnit.hpp"
 
 namespace subsystems {
-    using namespace odo;
+using namespace odo;
+
+
+OdometrySubsystem::OdometrySubsystem(src::Drivers* drivers, OdometryUnit* odoUnit, GimbalSubsystem* gimbal): tap::control::Subsystem(drivers), odoUnit(odoUnit), gimbal(gimbal){
+}
 
 
 void OdometrySubsystem::initialize() {
     drivers->commandScheduler.registerSubsystem(this);
 }
 
+
+void OdometrySubsystem::refresh() {
+    bool blue = drivers->refSerial.isBlueTeam(drivers->refSerial.getRobotData().robotId);
+
+    if (blue != isBlue) {
+        // A new start: raw aim (fromStart) jumps between team starts, 9.25 m red to blue,
+        // and the old navigation offset no longer applies. Jetson consumers must not
+        // interpolate across this step (UART_PROTOCOL.md, message types).
+        isBlue = blue;
+        offsetX = 0.0f;
+        offsetY = 0.0f;
+    }
+
+
+    odoUnit->refresh();
+}
+
+
 float OdometrySubsystem::getStartYaw() {
     return BOOT_YAW;
 }
+
+
 
 
 
@@ -40,7 +64,7 @@ float OdometrySubsystem::getY() {
 
 // Pods are (right, forward) at boot; rotate (forward, left) into field axes.
 void OdometrySubsystem::updateAimPosition() {
-    const Vector2d pods(getRawY(), -getRawX());
+    const Vector2d pods(odoUnit->getRawY(), -(odoUnit->getRawX()));
     aimPosition = aimPosition + (pods - lastPodPosition).rotate(getStartYaw());
     lastPodPosition = pods;
 }
@@ -52,4 +76,17 @@ float OdometrySubsystem::getAimY() {
     updateAimPosition();
     return aimPosition.getY();
 }
+
+
+
+
+
+void OdometrySubsystem::pointForwards() {
+    odoAngleRelativeWorld = gimbal->getYawAngleRelativeWorld() - gimbal->getYawEncoderValue() + odoUnit->getOdoEncoderValue();
+    odoVelRelativeWorld = drivers->bmi088.getGz() - gimbal->getYawVel() + odoUnit->getOdoVel();
+    float dtAngularVelo = drivers->bmi088.getGz() - gimbal->getYawVel();
+    odoUnit->updateMotor(-dtAngularVelo/200, odoAngleRelativeWorld, odoVelRelativeWorld, dtAngularVelo);
+}
+
+
 }

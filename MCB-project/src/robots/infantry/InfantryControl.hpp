@@ -40,6 +40,7 @@ public:
         ui.initialize();
         servo.initialize();
         jetson.initialize();
+        odo.initialize();
 
         drivers->commandScheduler.addCommand(&closeServo);  // close servo so I stop getting carbon splinters
 
@@ -148,8 +149,8 @@ public:
     subsystems::DrivetrainSubsystem drivetrain{drivers, &hardware.driveMotor1, &hardware.driveMotor2, &hardware.driveMotor3, &hardware.driveMotor4};
     subsystems::ServoSubsystem servo{drivers, &hardware.servo};
     subsystems::JetsonSubsystem jetson{drivers, &gimbal, nullptr};
-    subsystems::drivetrainOdometry odoUnit{drivers, &gimbal};
-    subsystems::OdometrySubsystem odo{drivers, &odoUnit};
+    subsystems::drivetrainOdometry odoUnit{&drivetrain, &gimbal};
+    subsystems::OdometrySubsystem odo{drivers, &odoUnit, &gimbal};
 
     // commands
     commands::InfantryDrawCommand draw{drivers, &ui, &gimbal, &flywheel, &indexer, &drivetrain, &servo};

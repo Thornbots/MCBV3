@@ -8,10 +8,8 @@
 #include "tap/communication/serial/remote.hpp"
 
 #include "tap/control/subsystem.hpp"
-#include "tap/motor/dji_motor.hpp"
 
 #include "DrivetrainOdometry.hpp"
-#include "OdometrySubsystemConstants.hpp"
 
 #include "drivers.hpp"
 #include "util/Vector2d.hpp"
@@ -21,12 +19,14 @@
 
 namespace subsystems
 {
+using subsystems::GimbalSubsystem;
 
 class OdometrySubsystem : public tap::control::Subsystem
 {
 
 private:  // Private Variables
     src::Drivers* drivers;
+    GimbalSubsystem* gimbal;
 
 
     static constexpr float targetOdoAngleWorld = 0;
@@ -49,7 +49,8 @@ private:  // Private Variables
     std::uniform_int_distribution<int> distOdo;
     Vector2d odoOffset = Vector2d(0, 0);
 
-
+    // for Point Forwards Command
+    float odoAngleRelativeWorld, odoVelRelativeWorld;
 
 
     void updateAimPosition();
@@ -65,7 +66,7 @@ private:  // Private Variables
 
 public:  // Public Methods
     OdometryUnit* odoUnit;
-    OdometrySubsystem(src::Drivers* drivers, OdometryUnit* odoUnit);
+    OdometrySubsystem(src::Drivers* drivers, OdometryUnit* odoUnit, GimbalSubsystem* gimbal);
 
 
     void initialize();
@@ -98,8 +99,6 @@ public:  // Public Methods
     float getAimX();
     float getAimY();
     
-    float getXVel();
-    float getYVel();
 
     // sets the offsets so that if the odo pods don't move after you call this, getX and getY return newX and newY
     void relocalizeTo(float newX, float newY);
@@ -112,6 +111,9 @@ public:  // Public Methods
 
     // Field yaw of the heading at power-on (the pods' and IMU's zero): PI/2 both teams.
     float getStartYaw();
+
+
+    void pointForwards();
 };
 
 

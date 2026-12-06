@@ -9,8 +9,16 @@ namespace subsystems {
 class drivetrainOdometry : public OdometryUnit
 {
 public:
-drivetrainOdometry(DrivetrainSubsystem* drivetrain , GimbalSubsystem* gimbal):drivetrain(drivetrain), gimbal(gimbal)
-{}
+
+
+drivetrainOdometry(DrivetrainSubsystem* drivetrain , GimbalSubsystem* gimbal): drivetrain(drivetrain), gimbal(gimbal){
+}
+
+
+void refresh(){
+    updateOdometry();
+}
+
 
 
 
@@ -100,6 +108,16 @@ float getXVel(){
 float getYVel(){
     return velY;    
 }
+
+
+
+// I2C Odometry Methods
+virtual void stopMotors(){}; 
+virtual void updateMotor(float, float, float, float){};
+
+virtual float getOdoEncoderValue(){return 0;}
+virtual float getOdoVel(){return 0;}
+
 
 
 
