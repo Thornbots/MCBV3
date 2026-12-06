@@ -168,7 +168,7 @@ public:
     subsystems::FlywheelSubsystem flywheel{drivers, &hardware.flywheelMotor1, &hardware.flywheelMotor2};
     subsystems::SingleIndexerSubsystem indexer{drivers, &hardware.indexMotor, true};  // sentry homes
     subsystems::DrivetrainSubsystem drivetrain{drivers, &hardware.driveMotor1, &hardware.driveMotor2, &hardware.driveMotor3, &hardware.driveMotor4};
-    i2cOdometry odoUnit{drivers, &hardware.odoMotor};
+    subsystems::i2cOdometry odoUnit{drivers, &hardware.odoMotor};
     subsystems::OdometrySubsystem odo{drivers, &odoUnit};
     subsystems::JetsonSubsystem jetson{drivers, &gimbal, &odo};
 
