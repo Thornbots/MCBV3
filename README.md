@@ -383,6 +383,20 @@ Frame conventions and payload semantics are owned by the workspace's
 Deploy matching firmware and Jetson packages together: unchanged payload
 sizes cannot detect a frame-semantic mismatch.
 
+### Sentry sawtooth spin
+
+Set `SAWTOOTH_SPIN` in
+[`SentryControl.hpp`](MCB-project/src/robots/sentry/SentryControl.hpp) and
+rebuild the sentry firmware. Set `enabled` to `true` to ramp from
+`minSpeedRadS` toward `maxSpeedRadS` over each `cycleTimeMs` interval.
+The command returns to the minimum at the cycle boundary and starts there
+when spin resumes. Use a positive cycle time and ordered, nonnegative speed
+magnitudes up to the existing manual spin magnitude. Equal speeds give a
+constant rate. Manual spin, countdown spin and autonomous spin at a waypoint
+use the same settings and retain their respective directions.
+
+### Aim geometry and board startup
+
 `AutoAimAndFireCommand` turns the barrel's line, not the yaw axis, through
 the CV_TARGET point: it adds `asin(OFFSET_X_PITCH_PIVOT_TO_BARREL / range)` to
 the bearing. The sentry's -1.9 mm is the bore centre in the team's

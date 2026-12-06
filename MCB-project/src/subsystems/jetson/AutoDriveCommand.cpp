@@ -15,6 +15,7 @@ void AutoDriveCommand::initialize() {
     travelAligned = false;
     previousGoal.reset();
     corner.reset();
+    sawtoothSpin.reset();
     drivetrain->resetPositionIntegral();
 }
 
@@ -40,6 +41,7 @@ void AutoDriveCommand::execute() {
     }
     if (!odo->isNavigationLocalized() || !hasNavGoal) {
         travelAligned = false;
+        sawtoothSpin.reset();
         drivetrain->stopMotors();
         return;
     }
@@ -56,7 +58,9 @@ void AutoDriveCommand::execute() {
         spinning = false;
         travelAligned = false;
         drivetrain->resetPositionIntegral();
-        const float yaw = game.gameStage == GameStage::COUNTDOWN ? SPIN_VELOCITY : 0.0f;
+        const bool countdown = game.gameStage == GameStage::COUNTDOWN;
+        if (!countdown) sawtoothSpin.reset();
+        const float yaw = countdown ? sawtoothSpin.speed(SPIN_VELOCITY) : 0.0f;
         drivetrain->setTargetPosition(currentPosition.vec(), currentPosition, Pose2d(0, 0, yaw));
         return;
     }
@@ -85,6 +89,7 @@ void AutoDriveCommand::execute() {
         }
     }
     const float distance = (targetPosition - current).magnitude();
+    const bool wasSpinning = spinning;
     if (spinning) {
         spinning = distance <= SPIN_STOP_RADIUS;
     } else {
@@ -92,7 +97,9 @@ void AutoDriveCommand::execute() {
                    std::hypot(odo->getXVel(), odo->getYVel()) <= SETTLED_SPEED;
     }
 
-    const float yaw = spinning ? SPIN_VELOCITY : drivetrain->calculateRotationPID(headingError);
+    if (!wasSpinning || !spinning) sawtoothSpin.reset();
+    const float yaw = spinning ? sawtoothSpin.speed(SPIN_VELOCITY)
+                               : drivetrain->calculateRotationPID(headingError);
     if (spinning || !travelAligned) {
         travelAligned = false;
         drivetrain->resetPositionIntegral();
