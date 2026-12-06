@@ -10,7 +10,6 @@
 #include "tap/control/subsystem.hpp"
 #include "tap/motor/dji_motor.hpp"
 
-#include "controllers/OdoController.hpp"
 #include "DrivetrainOdometry.hpp"
 #include "OdometrySubsystemConstants.hpp"
 
@@ -28,7 +27,6 @@ class OdometrySubsystem : public tap::control::Subsystem
 
 private:  // Private Variables
     src::Drivers* drivers;
-    OdoController odoController;  // default constructor
 
 
     static constexpr float targetOdoAngleWorld = 0;
@@ -67,8 +65,6 @@ private:  // Private Variables
 
 public:  // Public Methods
     OdometryUnit* odoUnit;
-
-
     OdometrySubsystem(src::Drivers* drivers, OdometryUnit* odoUnit);
 
 

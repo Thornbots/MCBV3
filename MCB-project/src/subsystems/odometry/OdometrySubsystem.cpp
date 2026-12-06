@@ -28,12 +28,16 @@ void OdometrySubsystem::relocalizeTo(float newX, float newY) {
     offsetY = newY - aimPosition.getY();
     navigationLocalized = true;
 }
+
+
 float OdometrySubsystem::getX() {
     return offsetX + getAimX();
 }
 float OdometrySubsystem::getY() {
     return offsetY + getAimY();
 }
+
+
 // Pods are (right, forward) at boot; rotate (forward, left) into field axes.
 void OdometrySubsystem::updateAimPosition() {
     const Vector2d pods(getRawY(), -getRawX());

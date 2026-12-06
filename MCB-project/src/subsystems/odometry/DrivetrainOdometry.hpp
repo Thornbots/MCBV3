@@ -43,24 +43,24 @@ class drivetrainOdometry : public OdometryUnit
         // Update Postition
         uint32_t CurrentTime = tap::arch::clock::getTimeMilliseconds();
         int timeElapsed = (int)(timeLastMeasurement - CurrentTime) / 1000.0; // In milliseconds
+        timeLastMeasurement = CurrentTime;
 
         rawX += velX*(timeElapsed);
         rawY += velY*(timeElapsed);
+        angle += angularVel*(timeElapsed);
 
-        timeLastMeasurement = CurrentTime;
+        angle = fmod(angle, 2*PI);
     }
 
 
 
     // gets the actual encoder value x. doesn't change after relocalize
     float getRawX(){
-        updateOdometry();
         return rawX;
     }
 
     // gets the actual encoder value y. doesn't change after relocalize
     float getRawY(){
-        updateOdometry();
         return rawY;
     }
 
@@ -88,12 +88,12 @@ class drivetrainOdometry : public OdometryUnit
 
         float velX; 
         float velY; 
-        float robotAngularVel;
+        float angularVel;
         uint32_t timeLastMeasurement = 0;
 
         float rawX = 0;
         float rawY = 0;
-
+        float angle = 0;
 };
 
 }
