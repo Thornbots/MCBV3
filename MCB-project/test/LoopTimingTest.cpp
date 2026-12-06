@@ -138,6 +138,11 @@ TEST_F(LoopTimingTest, Every1kHzCycleCompletesWithinOneMillisecond) {
     std::vector<double> cycleUs;
     cycleUs.reserve(kNumCycles);
 
+    // Connect the controller before the timed loop so auto-drive and auto-fire triggers are active.
+    hosted::queueUart(tap::communication::serial::Uart::Uart3, remote, sizeof(remote));
+    drivers->remote.read();
+    ASSERT_TRUE(drivers->remote.isConnected());
+
     sendNavGoal(2.5f, -1.5f);
     sendTargetState(0.0f);
 
@@ -181,6 +186,10 @@ TEST_F(LoopTimingTest, Every1kHzCycleCompletesWithinOneMillisecond) {
         ++hosted::timeMs;
         drainJetsonSocket();
     }
+
+    ASSERT_TRUE(drivers->remote.isConnected());
+    EXPECT_TRUE(drivers->commandScheduler.isCommandScheduled(&control->autoDrive));
+    EXPECT_TRUE(drivers->commandScheduler.isCommandScheduled(&control->autoFire));
 
     std::vector<double> sorted = cycleUs;
     std::sort(sorted.begin(), sorted.end());
