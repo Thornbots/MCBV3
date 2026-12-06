@@ -1,4 +1,5 @@
 #include "subsystems/drivetrain/DrivetrainSubsystem.hpp"
+#include "subsystems/gimbal/GimbalSubsystem.hpp"
 
 #include "OdometrySubsystem.hpp"
 #include "OdometrySubsystemConstants.hpp"
@@ -9,7 +10,7 @@ namespace subsystems {
 class drivetrainOdometry : public OdometryUnit
 {
     public:
-        drivetrainOdometry(DrivetrainSubsystem* drivetrain):drivetrain(drivetrain)
+        drivetrainOdometry(DrivetrainSubsystem* drivetrain , GimbalSubsystem* gimbal):drivetrain(drivetrain), gimbal(gimbal)
         {
 
         }
@@ -20,36 +21,64 @@ class drivetrainOdometry : public OdometryUnit
     void updateOdometry(){
         
         float wheelVel[4];
-        
-        float matrix[3][4];
-        float matrixResult[3];
 
-
-        // Matrix Components
         for (int motor = 0; motor < 4; motor++)
         {
-            matrix[0][motor] = sin((motor-1)*angleBetweenWheels + angleOffset);
-            matrix[1][motor] = -cos((motor-1)*angleBetweenWheels + angleOffset);
-            matrix[2][motor] = -baseRadius;
-
             wheelVel[motor] = drivetrain->motorArray[motor]->getEncoder()->getVelocity(); // Radians Per Second
         }
 
-        // Figure out how to solve for Vx Vy, and rotational velocity components of resultant matrix?
-        
-        
+
+
+    
+        /*  
+        // Original encoder position
+
+        ↙      -     ↖
+
+                ->  (Encoder)
+            
+        ↘      -     ↗
+
+                         ↘  World origin, or wherever it is
+
+        -------------------------
+
+        // Adjusted Coordinate frame 
+                
+                <-      
+                        
+        |        ->      ^
+        v     Adjusted   |    
+              Encoder   
+
+                ->
+
+                |    World origin, or wherever it is   
+                V   
+
+        */
+
+
+        // X&Y velocities relative to the adjusted encoder (45 degree offset)
+        float relativeXvel = wheelVel[0] + wheelVel[2];
+        float relativeYvel = wheelVel[1] + wheelVel[3];
+
+
+                                // World origin      -    // Adjusted Robot Base Direction
+        float angleAdjustment = drivetrain->imuAngle -  (gimbal->getYawEncoderValue() - (PI/4)); 
+
+
+        // Adjust X and Y components to world coordinates                        // Convert to meters per second
+        velX = (relativeXvel*sin(angleAdjustment) + relativeYvel*sin(angleAdjustment)) * wheelRadius;
+        velY = (relativeXvel*cos(angleAdjustment) + relativeYvel*cos(angleAdjustment)) * wheelRadius;
+        // Meters per Second
+
         
         
         // Update Postition
-        uint32_t CurrentTime = tap::arch::clock::getTimeMilliseconds();
-        int timeElapsed = (int)(timeLastMeasurement - CurrentTime) / 1000.0; // In milliseconds
-        timeLastMeasurement = CurrentTime;
-
-        rawX += velX*(timeElapsed);
-        rawY += velY*(timeElapsed);
-        angle += angularVel*(timeElapsed);
-
-        angle = fmod(angle, 2*PI);
+                        // Update happens once every millisecond
+        rawX += velX*(0.001);
+        rawY += velY*(0.001);
     }
 
 
@@ -80,20 +109,14 @@ class drivetrainOdometry : public OdometryUnit
 
     private:
         DrivetrainSubsystem* drivetrain;
+        GimbalSubsystem* gimbal;
 
-        float baseRadius = 1;
         float wheelRadius = 1;
-        float angleBetweenWheels = 2*PI/4;
-        float angleOffset = 0; // angle offset of wheel from forward facing
 
         float velX; 
         float velY; 
-        float angularVel;
-        uint32_t timeLastMeasurement = 0;
 
         float rawX = 0;
         float rawY = 0;
-        float angle = 0;
 };
-
 }
