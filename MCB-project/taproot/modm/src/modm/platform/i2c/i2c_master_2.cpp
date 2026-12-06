@@ -166,6 +166,7 @@
 #include "i2c_master_2.hpp"
 #include <modm/architecture/interface/accessor.hpp>
 #include <modm/architecture/interface/atomic_lock.hpp>
+#include <modm/architecture/interface/clock.hpp>
 #include <modm/architecture/interface/interrupt.hpp>
 #include <modm/container.hpp>
 #include <modm/platform/clock/rcc.hpp>
@@ -175,7 +176,7 @@ MODM_ISR_DECL(I2C2_ER);
 namespace
 {
 	// parameter advice
-	static modm::I2c::Operation nextOperation;
+	static modm::I2c::Operation nextOperation = modm::I2c::Operation::Stop;
 	enum class CheckNextOperation : uint8_t
 	{
 		NO,
@@ -211,89 +212,15 @@ namespace
 	static modm::I2cTransaction::Writing writing(nullptr, 0, modm::I2c::OperationAfterWrite::Stop);
 	static modm::I2cTransaction::Reading reading(nullptr, 0, modm::I2c::OperationAfterRead::Stop);
 
+	// Non-blocking stuck-bus tracking for start() and bounded ISR wait loops.
+	static constexpr uint32_t STUCK_BUS_TIMEOUT_MS = 2;
+	static constexpr uint_fast32_t ISR_WAIT_LOOPS = 10'000;
+	static bool stuckSinceValid = false;
+	static uint32_t stuckSinceMs = 0;
 
-	// ------------------ ISR-safe stuck bus recovery ------------------
-	void recoverStuckBus()
-	{
-		//disable and clear interrupts
-		NVIC_DisableIRQ(I2C2_EV_IRQn);
-		NVIC_DisableIRQ(I2C2_ER_IRQn);
-		NVIC_ClearPendingIRQ(I2C2_EV_IRQn);
-		NVIC_ClearPendingIRQ(I2C2_ER_IRQn);
-		//Check for pins
-		if (!modm::platform::I2cMaster2::sclSet_ || !modm::platform::I2cMaster2::sclReset_ || !modm::platform::I2cMaster2::sdaSet_ || !modm::platform::I2cMaster2::sdaReset_ || !modm::platform::I2cMaster2::readSda_) return;
-
-		// Clock out 9 pulses to free SDA
-		for (int i = 0; i < 9 && !modm::platform::I2cMaster2::readSda_(); ++i) {
-			modm::platform::I2cMaster2::sclSet_();
-			modm::delay_us(10);
-			modm::platform::I2cMaster2::sclReset_();
-			modm::delay_us(10);
-		}
-
-		modm::platform::I2cMaster2::sdaReset_();
-		modm::delay_us(10);
-		modm::platform::I2cMaster2::sclSet_();
-		modm::delay_us(10);
-		modm::platform::I2cMaster2::sdaSet_();
-		modm::delay_us(10);
-	
-		// ---------------- Software reset ----------------
-		// Disable peripheral
-		I2C2->CR1 &= ~I2C_CR1_PE;
-	
-		// Clear registers manually
-		I2C2->CR1 = 0;
-		I2C2->CR2 = 0;
-		I2C2->OAR1 = 0;
-		I2C2->OAR2 = 0;
-		I2C2->CCR = 0;
-		I2C2->TRISE = 0;
-		I2C2->SR1 = 0xFFFF;  // Clear all SR1 flags
-		I2C2->SR2 = 0;       // Clear SR2 flags
-	
-		// SW reset
-		I2C2->CR1 |= I2C_CR1_SWRST;
-		I2C2->CR1 &= ~I2C_CR1_SWRST;
-	
-		// Re-enable peripheral
-		I2C2->CR1 |= I2C_CR1_PE;
-	
-		// Optional: small stabilization delay
-		modm::delay_us(10);
-	
-		// ---------------- Clear driver state ----------------
-		// Detach active AND queued clients before discarding ownership.
-		modm::platform::I2cMaster2::reset();
-		modm::platform::I2cMaster2::needsReinit = true;
-        
-	}
-	
-	// helper functions
 	static inline void
-	callStarting()
+	startHardwareTransaction()
 	{
-		uint_fast32_t deadlockPreventer = 100'000;
-		while ((I2C2->CR1 & I2C_CR1_STOP) && deadlockPreventer > 0)
-			--deadlockPreventer;
-		if (I2C2->CR1 & I2C_CR1_STOP)
-		{
-			recoverStuckBus();
-			return;
-		}
-
-		if ((I2C2->SR2 & I2C_SR2_BUSY) && nextOperation != modm::I2c::Operation::Restart)
-		{
-			deadlockPreventer = 10'000;
-			while ((I2C2->SR2 & I2C_SR2_BUSY) && deadlockPreventer > 0)
-				--deadlockPreventer;
-			if (I2C2->SR2 & I2C_SR2_BUSY)
-			{
-				recoverStuckBus();
-				return;
-			}
-		}
-
 		DEBUG_STREAM("callStarting");
 		checkNextOperation = CheckNextOperation::NO;
 		error = modm::I2cMaster::Error::NoError;
@@ -310,6 +237,34 @@ namespace
 		// generate startcondition
 		I2C2->CR1 |= I2C_CR1_START;
 	}
+	
+	// helper functions (called from I2C2 ISR context)
+	static inline void
+	callStarting(bool repeatedStart = false)
+	{
+		uint_fast32_t deadlockPreventer = ISR_WAIT_LOOPS;
+		while ((I2C2->CR1 & I2C_CR1_STOP) && deadlockPreventer > 0)
+			--deadlockPreventer;
+		if (I2C2->CR1 & I2C_CR1_STOP)
+		{
+			modm::platform::I2cMaster2::recoverStuckBus();
+			return;
+		}
+
+		if ((I2C2->SR2 & I2C_SR2_BUSY) && !repeatedStart)
+		{
+			deadlockPreventer = ISR_WAIT_LOOPS;
+			while ((I2C2->SR2 & I2C_SR2_BUSY) && deadlockPreventer > 0)
+				--deadlockPreventer;
+			if (I2C2->SR2 & I2C_SR2_BUSY)
+			{
+				modm::platform::I2cMaster2::recoverStuckBus();
+				return;
+			}
+		}
+
+		startHardwareTransaction();
+	}
 
 	static inline void
 	callNextTransaction()
@@ -317,13 +272,13 @@ namespace
 		if (queue.isNotEmpty())
 		{
 			// wait until the stop condition has been generated
-			uint_fast32_t deadlockPreventer = 100'000;
+			uint_fast32_t deadlockPreventer = ISR_WAIT_LOOPS;
 			while ((I2C2->CR1 & I2C_CR1_STOP) && deadlockPreventer > 0)
 				--deadlockPreventer;
 			if (I2C2->CR1 & I2C_CR1_STOP)
 			{
 				DEBUG_STREAM("STOP condition timeout, trying recovery");
-				recoverStuckBus();
+				modm::platform::I2cMaster2::recoverStuckBus();
 				return;
 			}
 
@@ -338,7 +293,7 @@ namespace
 			DEBUG_STREAM("\n###\n");
 			::transaction = next.transaction;
 			// start the transaction
-			callStarting();
+			callStarting(false);
 		}
 	}
 }
@@ -409,7 +364,6 @@ MODM_ISR(I2C2_EV)
 	else if (sr1 & I2C_SR1_ADDR)
 	{
 		// End of address transmission
-		modm::atomic::Lock lock;
 		starting.address = 0;
 		// EV6: ADDR=1, cleared by reading SR1 register followed by reading SR2.
 		DEBUG_STREAM("address sent");
@@ -426,26 +380,24 @@ MODM_ISR(I2C2_EV)
 			checkNextOperation = CheckNextOperation::YES;
 		}
 
-
 		DEBUG_STREAM("clearing ADDR");
-		(void) I2C2->SR2;
-//		uint16_t sr2 = I2C2->SR2;
-//		(void) sr2;
-
-
 		if (reading.length == 1)
 		{
-			DEBUG_STREAM("STOP");
-			I2C2->CR1 |= I2C_CR1_STOP;
+			{
+				modm::atomic::Lock lock;
+				(void) I2C2->SR2;
+				DEBUG_STREAM("STOP");
+				I2C2->CR1 |= I2C_CR1_STOP;
+			}
 
 			DEBUG_STREAM("waiting for stop");
-			uint_fast32_t deadlockPreventer = 100'000;
+			uint_fast32_t deadlockPreventer = ISR_WAIT_LOOPS;
 			while ((I2C2->CR1 & I2C_CR1_STOP) && deadlockPreventer > 0)
 				--deadlockPreventer;
 			if (I2C2->CR1 & I2C_CR1_STOP)
 			{
 				DEBUG_STREAM("STOP condition timeout, trying recovery");
-				recoverStuckBus();
+				modm::platform::I2cMaster2::recoverStuckBus();
 				return;
 			}
 
@@ -456,8 +408,14 @@ MODM_ISR(I2C2_EV)
 		}
 		else if (reading.length == 2)
 		{
+			modm::atomic::Lock lock;
+			(void) I2C2->SR2;
 			DEBUG_STREAM("NACK");
 			I2C2->CR1 &= ~I2C_CR1_ACK;
+		}
+		else
+		{
+			(void) I2C2->SR2;
 		}
 	}
 
@@ -518,23 +476,26 @@ MODM_ISR(I2C2_EV)
 
 		if (reading.length == 2)
 		{
-			modm::atomic::Lock lock;
-			// EV7_1: RxNE=1, cleared by reading DR register, programming STOP=1
-			DEBUG_STREAM("STOP");
-			I2C2->CR1 |= I2C_CR1_STOP;
+			uint16_t dr = 0;
+			{
+				modm::atomic::Lock lock;
+				// EV7_1: RxNE=1, cleared by reading DR register, programming STOP=1
+				DEBUG_STREAM("STOP");
+				I2C2->CR1 |= I2C_CR1_STOP;
 
-			DEBUG_STREAM("reading data1");
-			uint16_t dr = I2C2->DR;
+				DEBUG_STREAM("reading data1");
+				dr = I2C2->DR;
+			}
 			*reading.buffer++ = dr & 0xff;
 
 			DEBUG_STREAM("waiting for stop");
-			uint_fast32_t deadlockPreventer = 100'000;
+			uint_fast32_t deadlockPreventer = ISR_WAIT_LOOPS;
 			while ((I2C2->CR1 & I2C_CR1_STOP) && deadlockPreventer > 0)
 				--deadlockPreventer;
 
 			if (I2C2->CR1 & I2C_CR1_STOP)
 			{
-				recoverStuckBus();
+				modm::platform::I2cMaster2::recoverStuckBus();
 				return;
 			}
 
@@ -587,7 +548,7 @@ MODM_ISR(I2C2_EV)
 				break;
 
 			case modm::I2c::Operation::Restart:
-				callStarting();
+				callStarting(true);
 				DEBUG_STREAM("restart op");
 				break;
 
@@ -649,8 +610,10 @@ MODM_ISR(I2C2_ER)
 	I2C2->CR1 &= ~I2C_CR1_POS;
 	I2C2->SR1 = 0;
 	I2C2->SR2 = 0;
+	starting.address = 0;
 	writing.length = 0;
 	reading.length = 0;
+	nextOperation = modm::I2c::Operation::Stop;
 	checkNextOperation = CheckNextOperation::NO;
 
 	DEBUG_STREAM("disable interrupts");
@@ -664,6 +627,7 @@ void
 modm::platform::I2cMaster2::initializeWithPrescaler(uint8_t peripheralFrequency, uint8_t riseTime, uint16_t prescaler)
 {
 	needsReinit = false;
+	stuckSinceValid = false;
 	// no reset, since we want to keep the transaction attached!
 
 	Rcc::enable<Peripheral::I2c2>();
@@ -671,9 +635,10 @@ modm::platform::I2cMaster2::initializeWithPrescaler(uint8_t peripheralFrequency,
 	I2C2->CR1 = I2C_CR1_SWRST; 		// reset module
 	I2C2->CR1 = 0;
 
-	NVIC_SetPriority(I2C2_ER_IRQn, 10);
+	// Run below UART (12) and CAN (9/12), above SysTick (15), so I2C delays never drop UART RX.
+	NVIC_SetPriority(I2C2_ER_IRQn, 14);
 	NVIC_EnableIRQ(I2C2_ER_IRQn);
-	NVIC_SetPriority(I2C2_EV_IRQn, 10);
+	NVIC_SetPriority(I2C2_EV_IRQn, 14);
 	NVIC_EnableIRQ(I2C2_EV_IRQn);
 
 	I2C2->CR2 = peripheralFrequency;
@@ -688,6 +653,26 @@ modm::platform::I2cMaster2::initializeWithPrescaler(uint8_t peripheralFrequency,
 }
 
 void
+modm::platform::I2cMaster2::recoverStuckBus()
+{
+	NVIC_DisableIRQ(I2C2_EV_IRQn);
+	NVIC_DisableIRQ(I2C2_ER_IRQn);
+	I2C2->CR2 &= ~(I2C_CR2_ITEVTEN | I2C_CR2_ITBUFEN | I2C_CR2_ITERREN);
+	NVIC_ClearPendingIRQ(I2C2_EV_IRQn);
+	NVIC_ClearPendingIRQ(I2C2_ER_IRQn);
+
+	// Reset I2C2 peripheral without blocking in AF4 or holding IRQs off;
+	// I2CCommunication::refresh() runs the 9-clock GPIO recovery via connect().
+	I2C2->CR1 &= ~I2C_CR1_PE;
+	I2C2->CR1 = I2C_CR1_SWRST;
+	I2C2->CR1 = 0;
+
+	// Detach active AND queued clients before discarding ownership.
+	reset();
+	needsReinit = true;
+}
+
+void
 modm::platform::I2cMaster2::reset()
 {
 	modm::atomic::Lock lock;
@@ -696,6 +681,7 @@ modm::platform::I2cMaster2::reset()
 	I2C2->CR2 &= ~(I2C_CR2_ITEVTEN | I2C_CR2_ITBUFEN | I2C_CR2_ITERREN);
 	NVIC_ClearPendingIRQ(I2C2_EV_IRQn);
 	NVIC_ClearPendingIRQ(I2C2_ER_IRQn);
+	stuckSinceValid = false;
 	reading.length = 0;
 	writing.length = 0;
 	nextOperation = modm::I2c::Operation::Stop;
@@ -716,18 +702,32 @@ modm::platform::I2cMaster2::reset()
 bool
 modm::platform::I2cMaster2::start(I2cTransaction *transaction, ConfigurationHandler handler)
 {
-	modm::atomic::Lock lock;
-	if (needsReinit) return false;
-	// if we have a place in the queue and the transaction object is valid
-	if (queue.isNotFull() && transaction)
+	if (!transaction) return false;
+
+	bool busStuck = false;
 	{
-		// if the transaction object wants to attach to the queue
-		if (transaction->attaching())
+		modm::atomic::Lock lock;
+		if (needsReinit) return false;
+		if (queue.isFull()) return false;
+
+		if (!modm::accessor::asVolatile(::transaction))
 		{
-			// if no current transaction is taking place
-			if (!modm::accessor::asVolatile(::transaction))
+			// Never spin inside atomic::Lock; yield to the main loop and recover after 2 ms stuck.
+			const bool busBusy =
+				(I2C2->CR1 & I2C_CR1_STOP) ||
+				(I2C2->SR2 & I2C_SR2_BUSY);
+			if (busBusy)
 			{
-				// configure the peripheral
+				busStuck = true;
+			}
+			else
+			{
+				stuckSinceValid = false;
+				if (!transaction->attaching())
+				{
+					transaction->detaching(modm::I2c::DetachCause::FailedToAttach);
+					return false;
+				}
 				if (handler and configuration != handler) {
 					configuration = handler;
 					configuration();
@@ -735,18 +735,34 @@ modm::platform::I2cMaster2::start(I2cTransaction *transaction, ConfigurationHand
 
 				DEBUG_STREAM("\n###\n");
 				::transaction = transaction;
-				// start the transaction
-				callStarting();
+				startHardwareTransaction();
+				return true;
 			}
-			else
+		}
+		else
+		{
+			if (!transaction->attaching())
 			{
-				// queue the transaction for later execution
-				queue.push(ConfiguredTransaction(transaction, configuration));
+				transaction->detaching(modm::I2c::DetachCause::FailedToAttach);
+				return false;
 			}
+			queue.push(ConfiguredTransaction(transaction, configuration));
 			return true;
 		}
-		else {
-			transaction->detaching(modm::I2c::DetachCause::FailedToAttach);
+	}
+
+	if (busStuck)
+	{
+		const uint32_t nowMs = modm::Clock::now().time_since_epoch().count();
+		if (!stuckSinceValid)
+		{
+			stuckSinceValid = true;
+			stuckSinceMs = nowMs;
+		}
+		else if (static_cast<uint32_t>(nowMs - stuckSinceMs) >= STUCK_BUS_TIMEOUT_MS)
+		{
+			stuckSinceValid = false;
+			recoverStuckBus();
 		}
 	}
 	return false;
