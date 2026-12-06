@@ -414,9 +414,16 @@ gyro and projects it on the zero-pitch barrel direction
 `BASE_TILT_TAU_S` (2 s), so a held tilt and gyro bias settle into the encoder
 frame instead of drifting; the accelerometer is not used, since chassis
 acceleration is what causes the tilt. `getAimPitch()` adds it, as infantry and
-hero already add IMU roll. The pitch controller, the planner's measured gate
-and sentry POSE `head_pitch` all use this aim pitch, which is world pitch
-relative to the heading-fixed `root`. The hosted fixture feeds gyro x/y from
+hero add IMU roll. The planner's measured gate and every robot's POSE
+`head_pitch` use this aim pitch, which is world pitch relative to the
+heading-fixed `root`.
+
+Chicken mode: every pitch setpoint (`setAngles`, `setAnglesWithRates`,
+`updateMotors`) is world pitch, and `getPrevTargetPitch()` reports it in that
+frame. The gimbal subtracts the tilt to get the encoder target and subtracts
+the tilt rate from the planner's world pitch-rate feed-forward, zeroed at a
+pitch stop; feedback is the joint rate, matching the encoder-frame target.
+`test/GimbalChickenModeTest.cpp` covers these paths. The hosted fixture feeds gyro x/y from
 sim's yaw-link IMU. The robot board's IMU axes are not verified
 ([ROBOT_TESTS](../../docs/ROBOT_TESTS.md#consolidated-hardware-checks)).
 

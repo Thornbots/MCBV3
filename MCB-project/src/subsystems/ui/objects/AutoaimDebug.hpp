@@ -23,7 +23,7 @@ public:
     void update(commands::AutoAimAndFireCommand* aaafc) {
         // Errors are measured minus requested, in radians; yaw uses the IMU boot frame.
         yawdiff._float = std::remainder(gimbal->getYawAngleRelativeWorld() - aaafc->targetYaw, 2 * PI);
-        pitchdiff._float = gimbal->getPitchEncoderValue() - aaafc->targetPitch;
+        pitchdiff._float = gimbal->getAimPitch() - aaafc->targetPitch;
         const bool haveAim = aaafc->getIsScheduled() && aaafc->targeting;
         pitchdiff.setHidden(!haveAim);
         yawdiff.setHidden(!haveAim);

@@ -121,7 +121,7 @@ void JetsonSubsystem::refresh() {
                 0.0f,
                 0.0f,
                 0.0f,
-                gimbal->getPitchEncoderValue(),
+                gimbal->getAimPitch(),  // world aim pitch, as on the sentry
                 std::fmod(gimbal->getCurrentImuYaw() + odo::BOOT_YAW, 2 * PI),
                 OdomStatus::ODOM_I2C_DEAD};  // protocol code 2: x/y/vel have no source
             sent = sendMsg(&p);

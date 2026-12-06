@@ -59,7 +59,6 @@ void GimbalSubsystem::refresh() {
 
     driveTrainAngularVelocity = yawAngularVelocity - getYawVel();
     yawAngleRelativeWorld = drivers->bmi088.getYaw();
-    updatePositionHistory(yawAngleRelativeWorld);
     motorPitch->setDesiredOutput(pitchMotorVoltage);
     motorYaw->setDesiredOutput(yawMotorVoltage);
 
@@ -79,33 +78,26 @@ void GimbalSubsystem::setAnglesWithRates(float yaw, float pitch, float yawRate, 
     absoluteYawRate.reset();
     resetEncoderIfGainPower();
     targetYawAngleWorld += std::remainder(yaw-targetYawAngleWorld, 2*PI);
-#if defined(INFANTRY) or defined(HERO) or defined(SENTRY)
-    pitch -= gimbalPitchAngleRelativeWorld;
-    pitchRate -= gimbalPitchAngularVelocity;
-#endif
     prevTargetPitch = std::clamp(pitch, -MAX_PITCH_DOWN, MAX_PITCH_UP);
-    pitchMotorVoltage = 1000 * pitchController.calculateWithRate(getPitchEncoderValue(),
-        motorPitch->getEncoder()->getVelocity()/PITCH_RATIO, prevTargetPitch, pitchRate, dt);
+    const float target = toEncoderPitch(pitch);
+    float rate = pitchRate - gimbalPitchAngularVelocity;
+    // Feed-forward into a joint limit only drives the head against its stop.
+    if ((target >= MAX_PITCH_UP && rate > 0) || (target <= -MAX_PITCH_DOWN && rate < 0)) rate = 0;
+    pitchMotorVoltage = getPitchVoltage(target, getPitchEncoderValue(), getPitchJointRate(), dt, rate);
     yawMotorVoltage = getYawVoltage(driveTrainAngularVelocity, yawAngleRelativeWorld,
         yawAngularVelocity, targetYawAngleWorld, yawRate, dt);
 }
 
-float GimbalSubsystem::getAimPitch() {
-#if defined(INFANTRY) or defined(HERO) or defined(SENTRY)
-    return getPitchEncoderValue()+gimbalPitchAngleRelativeWorld;
-#else
-    return getPitchEncoderValue();
-#endif
+float GimbalSubsystem::toEncoderPitch(float worldPitch) const {
+    // Chicken mode: hold world pitch against base tilt; see README.md#base-tilt.
+    return std::clamp(worldPitch - gimbalPitchAngleRelativeWorld, -MAX_PITCH_DOWN, MAX_PITCH_UP);
 }
 
-float GimbalSubsystem::getAimPitchRate() {
-    const float relative = motorPitch->getEncoder()->getVelocity()/PITCH_RATIO;
-#if defined(INFANTRY) or defined(HERO) or defined(SENTRY)
-    return relative+gimbalPitchAngularVelocity;
-#else
-    return relative;
-#endif
-}
+float GimbalSubsystem::getPitchJointRate() { return motorPitch->getEncoder()->getVelocity() / PITCH_RATIO; }
+
+float GimbalSubsystem::getAimPitch() { return getPitchEncoderValue() + gimbalPitchAngleRelativeWorld; }
+
+float GimbalSubsystem::getAimPitchRate() { return getPitchJointRate() + gimbalPitchAngularVelocity; }
 
 void GimbalSubsystem::setPrevTargetPitch(float value) { prevTargetPitch = value; }
 
@@ -116,47 +108,16 @@ void GimbalSubsystem::updateMotors(float changeInTargetYaw, float targetPitch) {
 
 void GimbalSubsystem::applyYawSetpoint(float changeInTargetYaw, float targetPitch, float targetYawRate) {
     resetEncoderIfGainPower();
-    float pitchVel = getPitchVel();
-    float pitch = getPitchEncoderValue();
+    // prevTargetPitch is world pitch, like setAnglesWithRates, so the stick and mouse accumulate in it.
     prevTargetPitch = std::clamp(targetPitch, -MAX_PITCH_DOWN, MAX_PITCH_UP);
-
-#if defined(INFANTRY) or defined(HERO) or defined(SENTRY)  // world pitch; see README.md#base-tilt
-    targetPitch -= gimbalPitchAngleRelativeWorld;
-    pitchVel += gimbalPitchAngularVelocity;
-#endif
-
-    targetPitch = std::clamp(targetPitch, -MAX_PITCH_DOWN, MAX_PITCH_UP);
     driveTrainEncoder = getYawEncoderValue();
     yawEncoderCache = driveTrainEncoder;
     targetYawAngleWorld += changeInTargetYaw;
-    pitchMotorVoltage = getPitchVoltage(targetPitch, pitch, pitchVel, dt);
+    pitchMotorVoltage = getPitchVoltage(toEncoderPitch(targetPitch), getPitchEncoderValue(), getPitchJointRate(), dt);
     yawMotorVoltage = getYawVoltage(driveTrainAngularVelocity, yawAngleRelativeWorld, yawAngularVelocity, targetYawAngleWorld, targetYawRate, dt);
 }
 
 float GimbalSubsystem::getPrevTargetPitch() { return prevTargetPitch; }
-
-// alternate version of update motors to use with CV
-void GimbalSubsystem::updateMotorsAndVelocity(float changeInTargetYaw, float targetPitch, float targetYawVel, float targetPitchVel) {
-    absoluteYawRate.reset();
-    float pitch = getPitchEncoderValue();
-
-    prevTargetPitch = std::clamp(targetPitch, -MAX_PITCH_DOWN, MAX_PITCH_UP);
-
-    driveTrainEncoder = getYawEncoderValue();
-    yawEncoderCache = driveTrainEncoder;
-    // THIS LINE BELOW WAS CAUSING ERROR
-    targetYawAngleWorld += changeInTargetYaw;  // std::fmod(targetYawAngleWorld + changeInTargetYaw, 2 * PI);
-    pitchMotorVoltage = getPitchVoltage(prevTargetPitch, pitch, targetPitchVel, dt);
-
-    yawMotorVoltage = getYawVoltage(driveTrainAngularVelocity, yawAngleRelativeWorld, yawAngularVelocity, targetYawAngleWorld, targetYawVel, dt);
-}
-
-// latency compensation to improve yaw tracking
-void GimbalSubsystem::updateMotorsAndVelocityWithLatencyCompensation(float changeInTargetYaw, float targetPitch, float targetYawVel, float targetPitchVel) {
-    float newChangeInTargetYaw =
-        changeInTargetYaw - yawAngleRelativeWorld + positionHistory[LATENCY_Q_SIZE - 1];  // offsets change in yaw based on how far the yaw has moved since the camera captures a frame
-    updateMotorsAndVelocity(newChangeInTargetYaw, targetPitch, targetYawVel, targetPitchVel);
-}
 
 void GimbalSubsystem::resetEncoderIfGainPower() {
     if (!motorYaw->isMotorOnline() || !drivers->remote.isConnected()) {
@@ -196,15 +157,6 @@ void GimbalSubsystem::reZeroYaw() {
     targetYawAngleWorld = 0.0;
 }
 
-void GimbalSubsystem::updatePositionHistory(float newPos) {
-    for (int i = LATENCY_Q_SIZE - 1; i >= 0; i--) {
-        // Store the current values in the history
-        // load in new value if i is not > 0
-        // flast element in the queue gets kicked out every call
-        positionHistory[i] = (i > 0) ? positionHistory[i - 1] : newPos;
-    }
-}
-
 // assume yawAngleRelativeWorld is in radians, not sure
 int GimbalSubsystem::getYawVoltage(
     [[maybe_unused]] float driveTrainAngularVelocity,
@@ -224,13 +176,14 @@ int GimbalSubsystem::getYawVoltage(
 #endif
 }
 
-// assume targetangle is in radians, not sure
-int GimbalSubsystem::getPitchVoltage([[maybe_unused]] float targetAngle, [[maybe_unused]] float pitchAngleRelativeGimbal, [[maybe_unused]] float pitchAngularVelocity, [[maybe_unused]] float dt) {
+// Encoder-frame target and joint state; targetRate defaults to the target's change.
+int GimbalSubsystem::getPitchVoltage([[maybe_unused]] float targetAngle, [[maybe_unused]] float pitchAngleRelativeGimbal, [[maybe_unused]] float pitchAngularVelocity, [[maybe_unused]] float dt, [[maybe_unused]] std::optional<float> targetRate) {
 #if defined(pitch_sysid)
     return distPitch(gen);
 #elif defined(drivetrain_sysid)
     return 0;
 #else
+    if (targetRate) return 1000 * pitchController.calculateWithRate(pitchAngleRelativeGimbal, pitchAngularVelocity, targetAngle, *targetRate, dt);
     return 1000 * pitchController.calculate(pitchAngleRelativeGimbal, pitchAngularVelocity, targetAngle, dt);
 #endif
 }
