@@ -129,7 +129,7 @@ public:
             drivers->leds.set(tap::gpio::Leds::Green, false);
             drivers->leds.set(tap::gpio::Leds::Blue, false);
         }
-        drivers->buzzer.update(now, fresh);
+        drivers->buzzer.update(now, fresh, drivers->remote.isConnected());
         // main skips the scheduler (and Jetson refresh) until the IMU is ready.
         if (!drivers->recal.getIsImuReady()) jetson.serviceMappingPing();
         if (!drivers->mapping.isActive() || isStopped || !drivers->remote.isConnected()) return;

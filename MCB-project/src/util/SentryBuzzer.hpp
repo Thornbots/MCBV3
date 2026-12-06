@@ -18,10 +18,11 @@ public:
     static constexpr uint32_t HIT_HZ = 4000;
 
     explicit SentryBuzzer(tap::gpio::Pwm* pwm) : pwm(pwm) {}
-    void update(uint32_t now, bool fresh) {
+    void update(uint32_t now, bool fresh, bool connected = true) {
         if (!started) { bootSince = now; started = true; }
         if (now - bootSince >= BOOT_GRACE_MS) bootComplete = true;
-        const bool nextFault = bootComplete && !fresh;
+        remoteConnected = connected;
+        const bool nextFault = bootComplete && !fresh && remoteConnected;
         if (nextFault && !fault) faultSince = now;
         fault = nextFault;
         nowMs = now;
@@ -30,6 +31,7 @@ public:
     void setReady(bool on) { ready = on; apply(); }
     void setHit(bool on) { hit = on; apply(); }
     uint32_t frequency() const {
+        if (!remoteConnected) return 0;
         if (fault) {
             const auto phase = (nowMs - faultSince) % FAULT_PERIOD_MS;
             return (phase < FAULT_BEEP_MS ||
@@ -47,6 +49,6 @@ private:
     }
     tap::gpio::Pwm* pwm;
     uint32_t nowMs = 0, faultSince = 0, bootSince = 0;
-    bool started = false, bootComplete = false, fault = false, ready = false, hit = false;
+    bool started = false, bootComplete = false, remoteConnected = true, fault = false, ready = false, hit = false;
 };
 }  // namespace src

@@ -240,11 +240,12 @@ ping service while IMU calibration skips scheduler refreshes. The hook schedules
 odometry, including disconnected output restrictions and Ready LEDs/buzzer.
 Ending the command clears green and releases its Ready sound.
 A sentry buzzer owner gives stale Pico I2C priority over Ready and hit sounds,
-including the silent gaps. In every mode, after a 3 s boot grace from the
-first control tick, stale reads
+including the silent gaps, and sounds only while the remote controller is
+connected. After a 3 s boot grace from the
+first control tick, stale reads while connected
 produce two 100 ms beeps at 2000 Hz separated by 100 ms, repeating every
-second. Fresh reads stop the fault sound immediately; this alarm is not
-latched. Ready retains its 100 ms per second sound at 1000 Hz. Constants live
+second. Fresh reads or remote disconnect stop the fault sound immediately; this alarm is not
+latched. Ready retains its 100 ms per second sound at 1000 Hz while connected. Constants live
 in `src/util/SentryBuzzer.hpp` (Ready timing in `MappingMachine.hpp`).
 Sentry trigger evaluation
 returns immediately throughout MMM, so ordinary triggers cannot replace these

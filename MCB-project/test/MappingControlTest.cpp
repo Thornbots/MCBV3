@@ -448,7 +448,7 @@ TEST_F(MappingControlTest, RightStickHoldStartsThenSavesOncePerHold) {
     expectRestricted();
 }
 
-TEST_F(MappingControlTest, StalePodsLatchStopAndKeepAlarmThroughDisconnect) {
+TEST_F(MappingControlTest, StalePodsLatchStopAndMuteAlarmWhenDisconnected) {
     drivers.mapping.requestStart();
     drivers.mapping.receivePing(2, 0);
     tick();
@@ -469,6 +469,9 @@ TEST_F(MappingControlTest, StalePodsLatchStopAndKeepAlarmThroughDisconnect) {
     EXPECT_FALSE(drivers.commandScheduler.isCommandScheduled(&control.mappingCommand));
     EXPECT_EQ(control.hardware.odoMotor.getOutputDesired(), 0);
     EXPECT_TRUE(ledStates[tap::gpio::Leds::Red]);
+    EXPECT_FLOAT_EQ(buzzerDuty, 0);
+    connect(true);
+    tick();
     EXPECT_FLOAT_EQ(buzzerDuty, 0.5f);
     drivers.i2c.odom.fresh = true;
     tick();
@@ -506,6 +509,9 @@ TEST_F(MappingControlTest, BuzzerFaultPriorityGraceRecoveryAndWrappingTiming) {
     EXPECT_EQ(b.frequency(), 4000U);
     b.setReady(true);
     EXPECT_EQ(b.frequency(), 1000U);
+    b.update(250, true, false);
+    EXPECT_EQ(b.frequency(), 0U);
+    EXPECT_FLOAT_EQ(buzzerDuty, 0);
 }
 
 TEST_F(MappingControlTest, AlarmInMainAndBootGraceAcrossRollover) {
@@ -518,9 +524,14 @@ TEST_F(MappingControlTest, AlarmInMainAndBootGraceAcrossRollover) {
     EXPECT_EQ(buzzer.frequency(), 2000U);
     drivers.i2c.odom.fresh = false;
     hosted::timeMs = 10000;
+    drivers.remote.read();
     control.updateMapping();
     hosted::timeMs += 3000;
+    drivers.remote.read();
     control.updateMapping();
     EXPECT_EQ(drivers.mapping.getState(), src::MappingMachine::State::Main);
+    EXPECT_EQ(drivers.buzzer.frequency(), 0U);
+    connect(true);
+    control.updateMapping();
     EXPECT_EQ(drivers.buzzer.frequency(), 2000U);
 }
