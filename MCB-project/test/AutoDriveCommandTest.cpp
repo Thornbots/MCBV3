@@ -6,6 +6,7 @@
 #include <cstring>
 #include <limits>
 #include "subsystems/jetson/AutoDriveCommand.hpp"
+#include "subsystems/drivetrain/DrivetrainDriveCommand.hpp"
 #include "hosted/clock.hpp"
 #include "hosted/uart.hpp"
 #include "robots/sentry/SentryHardware.hpp"
@@ -313,12 +314,16 @@ TEST_F(AutoDriveCommandTest, HostedYawHomesAcrossTheRotorWrapAndKeepsTrackingTur
 TEST_F(AutoDriveCommandTest, CountdownSpinsInPlaceAndPreGameHolds) {
     subsystems::JetsonSubsystem jetson(&drivers, &gimbal, &odo);
     AutoDriveCommand command(&drivers, &drive, &gimbal, &jetson, &odo);
+    drive.refresh();
     command.initialize();
     odo.relocalizeTo(-5.25f, -3.0f);
     stage(RefSerialData::Rx::GameStage::COUNTDOWN);
     goal(-5.25f, -0.635f);
     command.execute();
-    EXPECT_GT(spin(), 1.0f);
+    EXPECT_FLOAT_EQ(spin(), 9.0f);
+    hosted::timeMs = 200;
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), 9.0f);
     EXPECT_NEAR(drive.getHostedTargetVelocity().magnitude(), 0, 1e-3f);
     stage(RefSerialData::Rx::GameStage::PREMATCH);
     command.execute();
@@ -327,5 +332,72 @@ TEST_F(AutoDriveCommandTest, CountdownSpinsInPlaceAndPreGameHolds) {
     stage(RefSerialData::Rx::GameStage::IN_GAME);
     command.execute();
     EXPECT_GT(translation(), 0);
+}
+
+TEST_F(AutoDriveCommandTest, SawtoothRampsDuringCountdownAndRestartsAtTheGoal) {
+    subsystems::JetsonSubsystem jetson(&drivers, &gimbal, &odo);
+    AutoDriveCommand command(&drivers, &drive, &gimbal, &jetson, &odo, {true, 1000, 4.0f, 12.0f});
+    drive.refresh();
+    command.initialize();
+    odo.relocalizeTo(-5.25f, -3.0f);
+    stage(RefSerialData::Rx::GameStage::COUNTDOWN);
+    goal(-5.25f, -0.635f);
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), 4.0f);
+
+    hosted::timeMs = 500;
+    goal(-5.25f, -0.6f);
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), 8.0f);
+    EXPECT_FLOAT_EQ(translation(), 0);
+
+    hosted::timeMs = 999;
+    command.execute();
+    EXPECT_NEAR(spin(), 11.992f, 1e-5f);
+    hosted::timeMs = 1000;
+    stage(RefSerialData::Rx::GameStage::COUNTDOWN);
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), 4.0f);
+
+    stage(RefSerialData::Rx::GameStage::IN_GAME);
+    command.execute();
+    EXPECT_GT(translation(), 0);
+    EXPECT_NEAR(spin(), 0, 1e-3f);
+
+    hosted::timeMs = std::numeric_limits<uint32_t>::max() - 499;
+    odo.relocalizeTo(-5.25f, -0.6f);
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), 4.0f);
+    EXPECT_FLOAT_EQ(translation(), 0);
+    hosted::timeMs = 0;  // 500 ms after spin started, across the boot clock rollover.
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), 8.0f);
+}
+
+TEST_F(AutoDriveCommandTest, ManualSawtoothPreservesDirectionAndRestartsAfterYawFeedbackLoss) {
+    DrivetrainDriveCommand command(
+        &drivers, &drive, &gimbal, BEYBLADE, CONTROLLER, {true, 800, 3.0f, 9.0f});
+    drive.linearVelocityMultiplierTimes100 = 0;
+    drive.refresh();
+    command.initialize();
+    hosted::timeMs = 1;
+    yawMotorFeedback(0);
+    ASSERT_TRUE(gimbal.isYawMotorOnline());
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), -3.0f);
+
+    hosted::timeMs = 401;
+    yawMotorFeedback(0);
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), -6.0f);
+
+    hosted::timeMs = 601;
+    ASSERT_FALSE(gimbal.isYawMotorOnline());
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), 0);
+
+    yawMotorFeedback(0);
+    command.execute();
+    EXPECT_FLOAT_EQ(spin(), -3.0f);
 }
 }  // namespace commands

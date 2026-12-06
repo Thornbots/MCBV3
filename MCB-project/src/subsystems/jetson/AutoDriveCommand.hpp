@@ -5,6 +5,7 @@
 #include "tap/control/command.hpp"
 
 #include "subsystems/drivetrain/DrivetrainSubsystem.hpp"
+#include "subsystems/drivetrain/SawtoothSpin.hpp"
 #include "subsystems/gimbal/GimbalSubsystem.hpp"
 #include "subsystems/jetson/JetsonSubsystem.hpp"
 
@@ -18,12 +19,14 @@ using subsystems::JetsonSubsystem;
 
 class AutoDriveCommand : public tap::control::Command {
 public:
-    AutoDriveCommand(src::Drivers* drivers, DrivetrainSubsystem* drive, GimbalSubsystem* gimbal, JetsonSubsystem* jetson, OdometrySubsystem* odo)
+    AutoDriveCommand(src::Drivers* drivers, DrivetrainSubsystem* drive, GimbalSubsystem* gimbal,
+                     JetsonSubsystem* jetson, OdometrySubsystem* odo, SawtoothSpinConfig spinConfig = {})
         : drivers(drivers),
           jetson(jetson),
           drivetrain(drive),
           gimbal(gimbal),
-          odo(odo) {
+          odo(odo),
+          sawtoothSpin(spinConfig) {
         addSubsystemRequirement(drive);
     }
 
@@ -58,6 +61,7 @@ private:
     DrivetrainSubsystem* drivetrain;
     GimbalSubsystem* gimbal;
     OdometrySubsystem* odo;
+    SawtoothSpin sawtoothSpin;
 
     Vector2d targetPosition;
     std::optional<Vector2d> previousGoal;
