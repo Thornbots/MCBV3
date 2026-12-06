@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <random>
 
 #include "tap/algorithms/smooth_pid.hpp"
@@ -43,8 +44,6 @@ private:  // Private Variables
     float driveTrainEncoder = 0.0;
     float stickAccumulator = 0, targetYawAngleWorld = 0, targetDTVelocityWorld = 0;
 
-    float positionHistory[LATENCY_Q_SIZE];
-
     // for sysid
     std::mt19937 gen{std::mt19937::default_seed};
     std::uniform_int_distribution<int> distYaw;
@@ -80,22 +79,13 @@ public:  // Public Methods
      */
     void updateMotors(float changeInTargetYaw, float targetPitch);
 
+    // Last commanded world pitch (positive down), before base-tilt compensation.
     float getPrevTargetPitch();
     void setPrevTargetPitch(float value);
 
 #ifdef MCB_HOSTED
     float getHostedTargetYaw() const { return targetYawAngleWorld; }
 #endif
-
-    /*
-     *   Straight up gives a full state for the controllers to target
-     */
-
-    void updateMotorsAndVelocity(float changeInTargetYaw, float targetPitch, float targetYawVel, float targetPitchVel);
-
-    void updateMotorsAndVelocityWithLatencyCompensation(float changeInTargetYaw, float targetPitch, float targetYawVel, float targetPitchVel);
-
-    void updatePositionHistory(float newPos);
 
     /*
      * Call this function to set all Turret motors to stop, calculate the voltage level in
@@ -125,6 +115,7 @@ public:  // Public Methods
 
     bool isYawMotorOnline();
 
+    // Pitch arguments are world pitch and rate (positive down); the head holds them against base tilt.
     void setAngles(float yawAngle, float pitchAngle);
     void setAnglesWithRates(float yaw, float pitch, float yawRate, float pitchRate);
     float getWorldYawRate() const { return yawAngularVelocity; }
@@ -135,7 +126,10 @@ public:  // Public Methods
     float getAimPitchRate();
 
 private:  // Private Methods
-    int getPitchVoltage(float targetAngle, float pitchAngleRelativeGimbal, float pitchAngularVelocity, float dt);
+    int getPitchVoltage(float targetAngle, float pitchAngleRelativeGimbal, float pitchAngularVelocity, float dt,
+                        std::optional<float> targetRate = std::nullopt);
+    float toEncoderPitch(float worldPitch) const;
+    float getPitchJointRate();
     int getYawVoltage(float driveTrainAngularVelocity, float yawAngleRelativeWorld, float yawAngularVelocity, float desiredAngleWorld, float inputVel, float dt);
 
     void resetEncoderIfGainPower();

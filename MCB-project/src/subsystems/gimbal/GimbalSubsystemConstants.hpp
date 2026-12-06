@@ -15,8 +15,6 @@ static constexpr float MOUSE_PITCH_PROPORTIONAL = 0.00005;
 static constexpr float CONTROLLER_YAW_PROPORTIONAL = -0.005;
 static constexpr float CONTROLLER_PITCH_PROPORTIONAL = -0.005;
 
-static constexpr int LATENCY_Q_SIZE = 23; //12 cycles = 24ms
-
 static constexpr float PITCH_RECAL_THRESHOLD = -0.5;
 static constexpr float PITCH_MAPPING_THRESHOLD = 0.5;
 static constexpr float RECAL_HOLD_TIME = 3000; // milliseconds to hold controller combo until recalibration
