@@ -4,7 +4,7 @@
 #include "controllers/OdoController.hpp"
 
 namespace subsystems {
-class i2cOdometry : public OdometryUnit
+class I2cOdometry : public OdometryUnit
 {
     public:
         src::Drivers* drivers;
@@ -21,7 +21,7 @@ class i2cOdometry : public OdometryUnit
     
     public:
     
-        i2cOdometry(src::Drivers* drivers, tap::motor::DjiMotor* odoMotor): drivers(drivers), odoMotor(odoMotor){
+        I2cOdometry(src::Drivers* drivers, tap::motor::DjiMotor* odoMotor): drivers(drivers), odoMotor(odoMotor){
             odoMotor->initialize();
         }
 
