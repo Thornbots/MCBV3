@@ -153,7 +153,7 @@ public:
     subsystems::OdometrySubsystem odo{drivers, &odoUnit, &gimbal};
 
     // commands
-    commands::InfantryDrawCommand draw{drivers, &ui, &gimbal, &flywheel, &indexer, &drivetrain, &servo};
+    commands::InfantryDrawCommand draw{drivers, &ui, &gimbal, &flywheel, &indexer, &drivetrain, &servo, &odo};
     commands::AutoAimAndFireCommand autoFire{drivers, &gimbal, &indexer, &flywheel, &jetson, nullptr, nullptr, false};
 
     commands::JoystickMoveCommand lookJoystick{drivers, &gimbal};
