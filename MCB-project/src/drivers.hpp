@@ -28,13 +28,8 @@
 
 #include "communication/I2CCommunication.hpp"
 #include "communication/UARTCommunication.hpp"
-
-#include "util/HitTracker.hpp"
-#include "util/ImuRecalibration.hpp"
-#include "util/MappingMachine.hpp"
-#ifdef MCB_CAN_BUS_HEALTH
-#include "util/CanBusHealth.hpp"
-#endif
+#include "util/RefWrapper.hpp"
+#include "util/hitTracker.hpp"
 
 #define PRINT(msg_to_send ...) ({\
     char str[BUFSIZ]; \
@@ -57,10 +52,7 @@ public:
     communication::I2CCommunication i2c;
     communication::UARTCommunication uart;
     ImuRecalibration recal;
-    MappingMachine mapping;
-#ifdef MCB_CAN_BUS_HEALTH
-    CanBusHealth canHealth;
-#endif
+    RefWrapper refWrapper{this};
     HitTracker hitTracker{this}; 
 
     
