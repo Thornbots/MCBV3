@@ -4,6 +4,7 @@
 #include "tap/control/command.hpp"
 
 #include "subsystems/odometry/OdometrySubsystem.hpp"
+#include "OdometrySubsystemConstants.hpp"
 
 #include "drivers.hpp"
 
@@ -24,7 +25,7 @@ public:
 
     void initialize() override {};
 
-    void execute() override {odometry->stopMotors();};
+    void execute() override {odometry->odoUnit->stopMotors();};
 
     void end(bool) override {};
 

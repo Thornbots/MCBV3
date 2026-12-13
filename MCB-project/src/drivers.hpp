@@ -29,6 +29,7 @@
 #include "communication/I2CCommunication.hpp"
 #include "communication/UARTCommunication.hpp"
 
+#include "util/RefWrapper.hpp"
 #include "util/SentryBuzzer.hpp"
 #include "util/HitTracker.hpp"
 #include "util/ImuRecalibration.hpp"
@@ -58,6 +59,7 @@ public:
     communication::I2CCommunication i2c;
     communication::UARTCommunication uart;
     ImuRecalibration recal;
+    RefWrapper refWrapper{this};
     MappingMachine mapping;
 #ifdef MCB_CAN_BUS_HEALTH
     CanBusHealth canHealth;

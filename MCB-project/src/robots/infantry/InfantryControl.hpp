@@ -19,6 +19,8 @@
 #include "subsystems/servo/ServoSubsystem.hpp"
 #include "subsystems/ui/InfantryDrawCommand.hpp"
 #include "subsystems/ui/UISubsystem.hpp"
+#include "subsystems/odometry/DrivetrainOdometry.hpp"
+#include "subsystems/odometry/OdometrySubsystem.hpp"
 #include "util/trigger.hpp"
 
 #include "drivers.hpp"
@@ -38,6 +40,7 @@ public:
         ui.initialize();
         servo.initialize();
         jetson.initialize();
+        odo.initialize();
 
         drivers->commandScheduler.addCommand(&closeServo);  // close servo so I stop getting carbon splinters
 
@@ -102,7 +105,7 @@ public:
         rescheduleLookMouse = drivers->commandScheduler.isCommandScheduled(&lookMouse);
 
         // if we don't have ref uart or we do and we aren't currently in game, we are able to stop flywheels by buttons
-        if (!drivers->refSerial.getRefSerialReceivingData() || drivers->refSerial.getGameData().gameStage != RefSerialData::Rx::GameStage::IN_GAME) {
+        if (!drivers->refWrapper.inGame()) {
             stopFlywheelTrigger.update();
         }
     }
@@ -146,9 +149,11 @@ public:
     subsystems::DrivetrainSubsystem drivetrain{drivers, &hardware.driveMotor1, &hardware.driveMotor2, &hardware.driveMotor3, &hardware.driveMotor4};
     subsystems::ServoSubsystem servo{drivers, &hardware.servo};
     subsystems::JetsonSubsystem jetson{drivers, &gimbal, nullptr};
+    subsystems::drivetrainOdometry odoUnit{&drivetrain, &gimbal};
+    subsystems::OdometrySubsystem odo{drivers, &odoUnit, &gimbal};
 
     // commands
-    commands::InfantryDrawCommand draw{drivers, &ui, &gimbal, &flywheel, &indexer, &drivetrain, &servo};
+    commands::InfantryDrawCommand draw{drivers, &ui, &gimbal, &flywheel, &indexer, &drivetrain, &servo, &odo};
     commands::AutoAimAndFireCommand autoFire{drivers, &gimbal, &indexer, &flywheel, &jetson, nullptr, nullptr, false};
 
     commands::JoystickMoveCommand lookJoystick{drivers, &gimbal};

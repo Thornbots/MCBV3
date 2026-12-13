@@ -8,6 +8,7 @@
 #include "subsystems/indexer/IndexerSubsystem.hpp"
 #include "subsystems/ui/UISubsystem.hpp"
 #include "subsystems/servo/ServoSubsystem.hpp"
+#include "subsystems/odometry/OdometrySubsystem.hpp"
 
 #include "util/ui/GraphicsContainer.hpp"
 #include "objects/ChassisOrientationIndicator.hpp"
@@ -21,6 +22,7 @@
 #include "objects/Countdown.hpp"
 #include "objects/LinearVelocityIndicator.hpp"
 #include "objects/ImuRecalibrationIndicator.hpp"
+#include "subsystems/odometry/OdometryDebugging.hpp"
 #include "drivers.hpp"
 
 namespace commands {
@@ -28,14 +30,15 @@ using subsystems::UISubsystem;
 
 class InfantryDrawCommand : public tap::control::Command, GraphicsContainer {
 public:
-    InfantryDrawCommand(src::Drivers* drivers, UISubsystem* ui, GimbalSubsystem* gimbal, FlywheelSubsystem* flywheel, IndexerSubsystem* indexer, DrivetrainSubsystem* drivetrain, ServoSubsystem* servo)
+    InfantryDrawCommand(src::Drivers* drivers, UISubsystem* ui, GimbalSubsystem* gimbal, FlywheelSubsystem* flywheel, IndexerSubsystem* indexer, DrivetrainSubsystem* drivetrain, ServoSubsystem* servo, OdometrySubsystem* odometry)
         : drivers(drivers),
           ui(ui),
           gimbal(gimbal),
           flywheel(flywheel),
           indexer(indexer),
           drivetrain(drivetrain),
-          servo(servo) {
+          servo(servo),
+          odometry(odometry) {
         addSubsystemRequirement(ui);
 
         addGraphicsObject(&lane);
@@ -49,6 +52,8 @@ public:
         addGraphicsObject(&countdown);
         addGraphicsObject(&velo);
         addGraphicsObject(&recal);
+
+        addGraphicsObject(&odometryDebug);
     };
 
     void initialize() override { ui->setTopLevelContainer(this); };
@@ -65,6 +70,8 @@ public:
         countdown.update();
         velo.update();
         recal.update();
+        
+        odometryDebug.update();
         // logo doesn't need updating
     };
 
@@ -83,6 +90,7 @@ private:
     IndexerSubsystem* indexer;
     DrivetrainSubsystem* drivetrain;
     ServoSubsystem* servo;
+    OdometrySubsystem* odometry;
 
     // add top level graphics objects here and in the constructor
     LaneAssistLines lane{gimbal};
@@ -96,5 +104,7 @@ private:
     Countdown countdown{drivers};
     LinearVelocityIndicator velo{drivetrain};
     ImuRecalibrationIndicator recal{drivers};
+
+    OdometryDebugging odometryDebug{drivers, odometry};
 };
 }  // namespace commands
