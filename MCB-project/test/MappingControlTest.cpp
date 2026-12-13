@@ -37,6 +37,7 @@ protected:
         hosted::sensors = {};
         for (auto& led : ledStates) led = false;
         buzzerDuty = 0;
+        drivers.buzzer.setFaultAlarm(true);  // alarm tests opt in; the default is off (#166)
         ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0, sockets), 0);
         hosted::setJetsonFd(sockets[0]);
         drivers.remote.initialize();
@@ -516,6 +517,7 @@ TEST_F(MappingControlTest, BuzzerFaultPriorityGraceRecoveryAndWrappingTiming) {
 
 TEST_F(MappingControlTest, AlarmInMainAndBootGraceAcrossRollover) {
     src::SentryBuzzer buzzer{&drivers.pwm};
+    buzzer.setFaultAlarm(true);
     const uint32_t boot = UINT32_MAX - 1000;
     buzzer.update(boot, false);
     buzzer.update(boot + 2999, false);
@@ -534,4 +536,19 @@ TEST_F(MappingControlTest, AlarmInMainAndBootGraceAcrossRollover) {
     connect(true);
     control.updateMapping();
     EXPECT_EQ(drivers.buzzer.frequency(), 2000U);
+}
+
+// The stale-pod alarm is off by default (#166): stale reads stay silent while
+// Ready and hit tones still sound.
+TEST(SentryBuzzerDefaultTest, StalePodsAreSilentByDefault) {
+    src::Drivers drivers;
+    src::SentryBuzzer buzzer{&drivers.pwm};
+    buzzer.update(0, false);
+    buzzer.update(src::SentryBuzzer::BOOT_GRACE_MS + 50, false);
+    EXPECT_EQ(buzzer.frequency(), 0U);
+    buzzer.setHit(true);
+    EXPECT_EQ(buzzer.frequency(), src::SentryBuzzer::HIT_HZ);
+    buzzer.setHit(false);
+    buzzer.setReady(true);
+    EXPECT_EQ(buzzer.frequency(), src::SentryBuzzer::READY_HZ);
 }
