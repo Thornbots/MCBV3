@@ -16,18 +16,22 @@ public:
     static constexpr uint32_t FAULT_HZ = 2000;
     static constexpr uint32_t READY_HZ = 1000;
     static constexpr uint32_t HIT_HZ = 4000;
+    // Stale-pod beeps are off: the sentry's I2C is dead on every boot (#166), so the
+    // alarm only masked Ready and hit tones. The OdomFault latch and LEDs still act.
+    static constexpr bool FAULT_ALARM_DEFAULT = false;
 
     explicit SentryBuzzer(tap::gpio::Pwm* pwm) : pwm(pwm) {}
     void update(uint32_t now, bool fresh, bool connected = true) {
         if (!started) { bootSince = now; started = true; }
         if (now - bootSince >= BOOT_GRACE_MS) bootComplete = true;
         remoteConnected = connected;
-        const bool nextFault = bootComplete && !fresh && remoteConnected;
+        const bool nextFault = faultAlarm && bootComplete && !fresh && remoteConnected;
         if (nextFault && !fault) faultSince = now;
         fault = nextFault;
         nowMs = now;
         apply();
     }
+    void setFaultAlarm(bool on) { faultAlarm = on; }
     void setReady(bool on) { ready = on; apply(); }
     void setHit(bool on) { hit = on; apply(); }
     uint32_t frequency() const {
@@ -49,6 +53,7 @@ private:
     }
     tap::gpio::Pwm* pwm;
     uint32_t nowMs = 0, faultSince = 0, bootSince = 0;
+    bool faultAlarm = FAULT_ALARM_DEFAULT;
     bool started = false, bootComplete = false, remoteConnected = true, fault = false, ready = false, hit = false;
 };
 }  // namespace src

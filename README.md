@@ -244,7 +244,8 @@ including the silent gaps, and sounds only while the remote controller is
 connected. After a 3 s boot grace from the
 first control tick, stale reads while connected
 produce two 100 ms beeps at 2000 Hz separated by 100 ms, repeating every
-second. Fresh reads or remote disconnect stop the fault sound immediately; this alarm is not
+second, but only with `setFaultAlarm(true)`: the alarm is off by default while
+the sentry's I2C is dead on every boot ([#166](https://github.com/Thornbots/MCBV3/issues/166)). Fresh reads or remote disconnect stop the fault sound immediately; this alarm is not
 latched. Ready retains its 100 ms per second sound at 1000 Hz while connected. Constants live
 in `src/util/SentryBuzzer.hpp` (Ready timing in `MappingMachine.hpp`).
 Sentry trigger evaluation
