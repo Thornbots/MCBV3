@@ -23,7 +23,7 @@ void OdometrySubsystem::refresh() {
 
     if (blue != isBlue) {
         // A new start: raw aim (fromStart) jumps between team starts, 9.25 m red to blue,
-        // and the old navigation offset no longer applies. Jetson consumers must not
+        // and the old navigation offset no longer applies. Jetson consumers must not 
         // interpolate across this step (UART_PROTOCOL.md, message types).
         isBlue = blue;
         offsetX = 0.0f;
