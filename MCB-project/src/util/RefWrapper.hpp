@@ -48,7 +48,7 @@ bool refPoweringIndex() {
 
 float getHeatLimit(){
     if(!drivers->refSerial.getRefSerialReceivingData()) return 100;
-    return (float) drivers->refSerial.getRobotData().turret.heatLimit;
+    return static_cast<float>(drivers->refSerial.getRobotData().turret.heatLimit);
 }
 
 uint16_t getCoolingRate(){
@@ -134,7 +134,7 @@ uint16_t getStageTime(){
 }
 
 uint8_t getRedTeamId(){
-    return ((uint16_t) drivers->refSerial.getRobotData().robotId) % 100;
+    return static_cast<uint16_t>(drivers->refSerial.getRobotData().robotId) % 100;
 }
 
 tap::communication::serial::RefSerialData::RobotId getId(){
