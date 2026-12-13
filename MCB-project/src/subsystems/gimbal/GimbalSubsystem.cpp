@@ -80,7 +80,7 @@ void GimbalSubsystem::setAnglesWithRates(float yaw, float pitch, float yawRate, 
     targetYawAngleWorld += std::remainder(yaw-targetYawAngleWorld, 2*PI);
     prevTargetPitch = std::clamp(pitch, -MAX_PITCH_DOWN, MAX_PITCH_UP);
     const float target = toEncoderPitch(pitch);
-    float rate = pitchRate - gimbalPitchAngularVelocity;
+    float rate = pitchRate - (PITCH_HOLDS_WORLD ? gimbalPitchAngularVelocity : 0.0f);
     // Feed-forward into a joint limit only drives the head against its stop.
     if ((target >= MAX_PITCH_UP && rate > 0) || (target <= -MAX_PITCH_DOWN && rate < 0)) rate = 0;
     pitchMotorVoltage = getPitchVoltage(target, getPitchEncoderValue(), getPitchJointRate(), dt, rate);
@@ -90,7 +90,8 @@ void GimbalSubsystem::setAnglesWithRates(float yaw, float pitch, float yawRate, 
 
 float GimbalSubsystem::toEncoderPitch(float worldPitch) const {
     // Chicken mode: hold world pitch against base tilt; see README.md#base-tilt.
-    return std::clamp(worldPitch - gimbalPitchAngleRelativeWorld, -MAX_PITCH_DOWN, MAX_PITCH_UP);
+    const float tilt = PITCH_HOLDS_WORLD ? gimbalPitchAngleRelativeWorld : 0.0f;
+    return std::clamp(worldPitch - tilt, -MAX_PITCH_DOWN, MAX_PITCH_UP);
 }
 
 float GimbalSubsystem::getPitchJointRate() { return motorPitch->getEncoder()->getVelocity() / PITCH_RATIO; }

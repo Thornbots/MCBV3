@@ -38,6 +38,7 @@ static constexpr float YAW_TOTAL_RATIO = 32319.0f / 748.0f;  // unitless, ratio 
 static constexpr int YAW_DIST_RANGE = 18000;
 
 static constexpr float PITCH_RATIO = 4.0f;
+static constexpr bool PITCH_HOLDS_WORLD = true;  // chicken mode, README.md#base-tilt
 
 #elif defined(SENTRY)
 constexpr static int YAW_MOTOR_MAX_SPEED = 1000;  // TODO: Make this value relevent
@@ -65,6 +66,9 @@ static constexpr float IMU_BARREL_FORWARD[3] = {1.0f, 0.0f, 0.0f};
 static constexpr float PITCH_UP_SIGN = -1.0f;
 // High-pass time constant of the base tilt; longer tilts join the encoder frame.
 static constexpr float BASE_TILT_TAU_S = 2.0f;
+// Chicken mode off: the gyro tilt fed back into the pitch loop shook the head at
+// ~9 Hz on the robot (2026-12-13, #162). Tilt stays in getAimPitch(); README.md#base-tilt.
+static constexpr bool PITCH_HOLDS_WORLD = false;
 
 #elif defined(INFANTRY)
 constexpr static int YAW_MOTOR_MAX_SPEED = 1000;  // TODO: Make this value relevent
@@ -84,6 +88,7 @@ static constexpr float YAW_TOTAL_RATIO = 32319.0f / 748.0f;  // unitless, ratio 
 static constexpr int YAW_DIST_RANGE = 16384 / 4;  // 20/4 = 5 amps
 
 static constexpr float PITCH_RATIO = 3.0f;
+static constexpr bool PITCH_HOLDS_WORLD = true;  // chicken mode, README.md#base-tilt
 
 #else
 constexpr static int YAW_MOTOR_MAX_SPEED = 1000;  // TODO: Make this value relevent
@@ -105,5 +110,6 @@ static constexpr float SECOND_PITCH_OFFSET = 0.08 * PI_CONST;
 static constexpr int YAW_DIST_RANGE = 18000;
 
 static constexpr float PITCH_RATIO = 1.0f;
+static constexpr bool PITCH_HOLDS_WORLD = true;  // chicken mode, README.md#base-tilt
 
 #endif

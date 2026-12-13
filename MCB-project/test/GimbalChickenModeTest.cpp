@@ -4,8 +4,8 @@
 #include "hosted/clock.hpp"
 #include "robots/RobotControl.hpp"
 
-// Chicken mode: every gimbal setpoint path holds world pitch against base tilt
-// (README.md#base-tilt), and its target, feedback and planner state share one frame.
+// Base tilt on the sentry (README.md#base-tilt): aim pitch reports it, the pitch
+// loop holds the joint, and every setpoint path keeps prevTargetPitch in one frame.
 namespace {
 constexpr float kTilt = 0.05f;  // rad, barrel nose-down (+ in the gimbal's down-positive sense)
 constexpr int kTiltMs = 50;
@@ -43,7 +43,7 @@ struct Rig {
     }
 };
 
-// Pitch output for a kStep world-pitch move on a level base.
+// Pitch output for a kStep move on a level base, where world and joint pitch agree.
 int16_t levelStepOutput() {
     Rig level;
     level.control.gimbal.setAnglesWithRates(0, level.control.gimbal.getAimPitch() + kStep, 0, 0);
@@ -59,35 +59,30 @@ TEST(GimbalChickenModeTest, AimPitchIncludesBaseTilt) {
     EXPECT_NEAR(control.gimbal.getAimPitch() - level, kTilt, 0.003f);
 }
 
-// A world-pitch move needs the same effort tilted or not.
-TEST(GimbalChickenModeTest, PlannerPathHoldsWorldPitchUnderTilt) {
+// The sentry runs with PITCH_HOLDS_WORLD off: base tilt feeds the reported aim
+// pitch but not the pitch loop, which held it into a ~9 Hz shake on the robot.
+static_assert(!PITCH_HOLDS_WORLD, "sentry chicken mode is off until it is stable on the robot");
+
+// A joint (encoder-frame) move needs the same effort tilted or not.
+TEST(GimbalChickenModeTest, SentryPitchLoopIgnoresBaseTilt) {
     const int16_t levelOutput = levelStepOutput();
     Rig r;
     r.tiltBase(kTilt);
     const float worldPitch = r.control.gimbal.getAimPitch();
-    r.control.gimbal.setAnglesWithRates(0, worldPitch + kStep, 0, 0);
+    r.control.gimbal.setAnglesWithRates(0, r.control.gimbal.getPitchEncoderValue() + kStep, 0, 0);
     EXPECT_NEAR(r.pitchOutput(), levelOutput, kDriftCounts);
-    EXPECT_NEAR(r.control.gimbal.getPrevTargetPitch(), worldPitch + kStep, 1e-6f);
+    r.control.gimbal.setAngles(0, worldPitch + kStep);
+    EXPECT_GT(std::abs(r.pitchOutput() - levelOutput), 1000);  // the tilt is not taken out
 }
 
-// Holding the joint where it is (an encoder-frame target) is off world aim by the tilt.
-TEST(GimbalChickenModeTest, EncoderFrameTargetIsCorrectedUnderTilt) {
+// A tilt rate is not fed forward: the planner's zero rate stays zero at the joint.
+TEST(GimbalChickenModeTest, SentryTiltRateDoesNotFeedPitchLoop) {
     const int16_t levelOutput = levelStepOutput();
     Rig r;
-    r.tiltBase(kTilt);
-    r.control.gimbal.setAnglesWithRates(0, r.control.gimbal.getAimPitch() + kStep - kTilt, 0, 0);
-    EXPECT_GT(std::abs(r.pitchOutput() - levelOutput), 1000);
-}
-
-// The planner's world pitch rate is cancelled by an equal tilt rate: the joint stays put.
-TEST(GimbalChickenModeTest, PlannerRateFeedForwardSubtractsTiltRate) {
-    const int16_t levelOutput = levelStepOutput();
-    Rig r;
-    // gyro +y tilts the barrel down at `rate` in the gimbal's down-positive sense.
-    const float rate = kTilt / (kTiltMs * 0.001f);
-    hosted::sensors.gyroY = rate;
+    hosted::sensors.gyroY = kTilt / (kTiltMs * 0.001f);
     for (int i = 0; i < 10; ++i) r.step();
-    r.control.gimbal.setAnglesWithRates(0, r.control.gimbal.getAimPitch() + kStep, 0, rate);
+    EXPECT_GT(std::abs(r.control.gimbal.getAimPitchRate()), 0.5f);
+    r.control.gimbal.setAnglesWithRates(0, r.control.gimbal.getPitchEncoderValue() + kStep, 0, 0);
     EXPECT_NEAR(r.pitchOutput(), levelOutput, kDriftCounts);
 }
 

@@ -435,12 +435,18 @@ heading-fixed `root`.
 
 Chicken mode: every pitch setpoint (`setAngles`, `setAnglesWithRates`,
 `updateMotors`) is world pitch, and `getPrevTargetPitch()` reports it in that
-frame. The gimbal subtracts the tilt to get the encoder target and subtracts
-the tilt rate from the planner's world pitch-rate feed-forward, zeroed at a
-pitch stop; feedback is the joint rate, matching the encoder-frame target.
-`test/GimbalChickenModeTest.cpp` covers these paths. The hosted fixture feeds gyro x/y from
-sim's yaw-link IMU. The robot board's IMU axes are not verified
-([ROBOT_TESTS](../../docs/ROBOT_TESTS.md#consolidated-hardware-checks)).
+frame. With `PITCH_HOLDS_WORLD`, the gimbal subtracts the tilt to get the
+encoder target and subtracts the tilt rate from the planner's world pitch-rate
+feed-forward, zeroed at a pitch stop; feedback is the joint rate, matching the
+encoder-frame target. Infantry and hero set it. The sentry does not: on the
+robot, the gyro tilt fed into its feed-forward-only pitch loop shook the head at
+about 9 Hz (2026-12-13), so its loop holds the joint and the tilt only reaches
+`getAimPitch()`, POSE and the fire gate. Turning it back on needs verified IMU
+axes and a band-limited tilt
+([#162](https://github.com/Thornbots/MCBV3/issues/162)).
+`test/GimbalChickenModeTest.cpp` covers the sentry paths. The hosted fixture
+feeds gyro x/y from sim's yaw-link IMU. The robot board's IMU axes are not
+verified ([ROBOT_TESTS](../../docs/ROBOT_TESTS.md#consolidated-hardware-checks)).
 
 ### MCBV3 aiming planner
 
