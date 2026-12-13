@@ -3,6 +3,9 @@
 class OdometryUnit
 {
     public:
+        // DEBUGGING REMOVE FROM HERE 
+        float wheelVel[4];
+
         virtual void refresh() = 0;
 
         

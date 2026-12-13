@@ -1,8 +1,10 @@
 
+#include "subsystems/gimbal/GimbalSubsystem.hpp"
 #include "OdometrySubsystem.hpp"
 
 #include "drivers.hpp"
 #include "OdometrySubsystem.hpp"
+#include "OdometrySubsystemConstants.hpp"
 #include "OdometryUnit.hpp"
 
 namespace subsystems {

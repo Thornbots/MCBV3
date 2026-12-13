@@ -1,7 +1,7 @@
-#pragma once
-
 #include "subsystems/drivetrain/DrivetrainSubsystem.hpp"
 #include "subsystems/gimbal/GimbalSubsystem.hpp"
+// #include "subsystems/drivetrain/ChassisControllerConstants.hpp"
+
 
 #include "OdometrySubsystem.hpp"
 #include "OdometrySubsystemConstants.hpp"
@@ -11,6 +11,10 @@ namespace subsystems {
 class drivetrainOdometry : public OdometryUnit
 {
 public:
+
+// DEBUGGING REMOVE FROM HERE 
+float wheelVel[4];
+
 
 
 drivetrainOdometry(DrivetrainSubsystem* drivetrain , GimbalSubsystem* gimbal): drivetrain(drivetrain), gimbal(gimbal){
@@ -27,7 +31,7 @@ void refresh(){
 // https://control.ros.org/rolling/doc/ros2_controllers/doc/mobile_robot_kinematics.html
 void updateOdometry(){
 
-    float wheelVel[4];
+    //float wheelVel[4];
 
     for (int motor = 0; motor < 4; motor++)
     {
@@ -129,7 +133,9 @@ private:
 DrivetrainSubsystem* drivetrain;
 GimbalSubsystem* gimbal;
 
-float wheelRadius = 1;
+// USE THE CHASSIS SUBSYS CONSTANTS
+//float wheelRadius = R_WHEEL; // 120mm diameter
+float wheelRadius = 0.06; // 120mm diameter
 
 float velX; 
 float velY; 

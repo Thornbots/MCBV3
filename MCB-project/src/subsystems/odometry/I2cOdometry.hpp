@@ -1,5 +1,3 @@
-#pragma once
-
 #include "OdometrySubsystem.hpp"
 #include "OdometryUnit.hpp"
 #include "OdometrySubsystemConstants.hpp"
@@ -9,6 +7,9 @@ namespace subsystems {
 class I2cOdometry : public OdometryUnit
 {
     public:
+        // DEBUGGING REMOVE FROM HERE 
+        float wheelVel[4];
+
         src::Drivers* drivers;
         tap::motor::DjiMotor* odoMotor;
         subsystems::OdoController odoController;  // default constructor
