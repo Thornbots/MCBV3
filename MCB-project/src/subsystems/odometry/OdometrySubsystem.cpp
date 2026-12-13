@@ -9,7 +9,7 @@ namespace subsystems {
 using namespace odo;
 
 
-OdometrySubsystem::OdometrySubsystem(src::Drivers* drivers, OdometryUnit* odoUnit, GimbalSubsystem* gimbal): tap::control::Subsystem(drivers), odoUnit(odoUnit), gimbal(gimbal){
+OdometrySubsystem::OdometrySubsystem(src::Drivers* drivers, OdometryUnit* odoUnit, GimbalSubsystem* gimbal): tap::control::Subsystem(drivers), drivers(drivers), odoUnit(odoUnit), gimbal(gimbal){
 }
 
 

@@ -9,6 +9,7 @@
 #include "tap/control/command_mapping.hpp"
 #include "tap/control/command.hpp"
 #include "modm/container/deque.hpp"
+#include "subsystems/odometry/I2cOdometry.hpp"
 #include "subsystems/odometry/OdometrySubsystem.hpp"
 #include "subsystems/odometry/OdometrySubsystemConstants.hpp"
 #include "subsystems/jetson/JetsonSubsystem.hpp"
@@ -37,7 +38,9 @@ public:
 TEST(OdometryFramesTest, RelocalizationChangesNavigationButPreservesRawAim) {
     src::Drivers drivers;
     hosted::sensors = {};
-    subsystems::OdometrySubsystem odometry(&drivers, nullptr, nullptr);
+    tap::motor::DjiMotor odoMotor{&drivers, tap::motor::MOTOR5, tap::can::CanBus::CAN_BUS1, true, "Odo"};
+    subsystems::I2cOdometry pods{&drivers, &odoMotor};
+    subsystems::OdometrySubsystem odometry(&drivers, &pods, nullptr);
     const float rawX = odometry.getAimX();
     const float rawY = odometry.getAimY();
     EXPECT_FLOAT_EQ(rawX, 0.0f);
@@ -64,7 +67,9 @@ TEST(OdometryFramesTest, RelocalizationChangesNavigationButPreservesRawAim) {
 TEST(OdometryFramesTest, InvalidPodDoesNotPoisonAccumulationOrPermitRelocalization) {
     src::Drivers drivers;
     hosted::sensors = {};
-    subsystems::OdometrySubsystem odometry(&drivers, nullptr);
+    tap::motor::DjiMotor odoMotor{&drivers, tap::motor::MOTOR5, tap::can::CanBus::CAN_BUS1, true, "Odo"};
+    subsystems::I2cOdometry pods{&drivers, &odoMotor};
+    subsystems::OdometrySubsystem odometry(&drivers, &pods, nullptr);
     odometry.relocalizeTo(1.0f, 2.0f);
     ASSERT_TRUE(odometry.isNavigationLocalized());
     hosted::sensors.podX = std::numeric_limits<float>::quiet_NaN();
