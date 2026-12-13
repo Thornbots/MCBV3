@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <random>
 
 #include "tap/algorithms/smooth_pid.hpp"
@@ -9,21 +10,17 @@
 #include "tap/control/subsystem.hpp"
 #include "tap/motor/dji_motor.hpp"
 
-#include "controllers/PitchController.hpp"
 #include "controllers/AngleSetpointRate.hpp"
+#include "controllers/PitchController.hpp"
 #include "controllers/YawController.hpp"
-#include "drivers.hpp"
+
 #include "GimbalSubsystemConstants.hpp"
+#include "util/BaseTilt.hpp"
+#include "drivers.hpp"
 
+namespace subsystems {
 
-
-
-namespace subsystems
-{
-
-class GimbalSubsystem : public tap::control::Subsystem
-{
-
+class GimbalSubsystem : public tap::control::Subsystem {
 private:  // Private Variables
     src::Drivers* drivers;
     // TODO: Check all motor ID's, and verify indexers and flywheels are in the correct direction
@@ -36,23 +33,27 @@ private:  // Private Variables
     void applyYawSetpoint(float changeInTargetYaw, float targetPitch, float targetYawRate);
 
     float pitchMotorVoltage, yawMotorVoltage;
-
+    float pitchAngle = 0.0;
+    float SetPitchOffsettoEXACTLYthisNumberWhenTheHeadisHeldFlat = 0.0;
     float driveTrainAngularVelocity, yawAngularVelocity, yawAngleRelativeWorld = 0.0;
-    float gimbalPitchAngleRelativeWorld, gimbalPitchAngularVelocity;
+    float gimbalPitchAngleRelativeWorld = 0, gimbalPitchAngularVelocity = 0;
+#if defined(SENTRY)
+    BaseTilt baseTilt{IMU_BARREL_FORWARD, PITCH_UP_SIGN, BASE_TILT_TAU_S};
+#endif
     float yawEncoderCache = 0;
     float driveTrainEncoder = 0.0;
-    float stickAccumulator = 0, targetYawAngleWorld = 0,
-          targetDTVelocityWorld = 0;
-
-    float positionHistory[LATENCY_Q_SIZE];
+    float stickAccumulator = 0, targetYawAngleWorld = 0, targetDTVelocityWorld = 0;
 
     // for sysid
     std::mt19937 gen{std::mt19937::default_seed};
     std::uniform_int_distribution<int> distYaw;
     std::uniform_int_distribution<int> distPitch;
-
     float prevTargetPitch = 0;
     bool wasYawMotorOffline = true;
+#ifdef MCB_HOSTED
+    float hostedYawRotorBias = 0;
+    bool hostedYawHomed = false;
+#endif
 
 public:  // Public Methods
     GimbalSubsystem(src::Drivers* drivers, tap::motor::DjiMotor* yaw, tap::motor::DjiMotor* pitch);
@@ -78,23 +79,13 @@ public:  // Public Methods
      */
     void updateMotors(float changeInTargetYaw, float targetPitch);
 
+    // Last commanded world pitch (positive down), before base-tilt compensation.
     float getPrevTargetPitch();
     void setPrevTargetPitch(float value);
-    
+
 #ifdef MCB_HOSTED
     float getHostedTargetYaw() const { return targetYawAngleWorld; }
 #endif
-
-    /*
-     *   Straight up gives a full state for the controllers to target
-     */
-
-    void updateMotorsAndVelocity(float changeInTargetYaw, float targetPitch, float targetYawVel, float targetPitchVel);
-
-
-    void updateMotorsAndVelocityWithLatencyCompensation(float changeInTargetYaw, float targetPitch, float targetYawVel, float targetPitchVel);
-
-    void updatePositionHistory(float newPos);
 
     /*
      * Call this function to set all Turret motors to stop, calculate the voltage level in
@@ -124,14 +115,23 @@ public:  // Public Methods
 
     bool isYawMotorOnline();
 
+    // Pitch arguments are world pitch and rate (positive down); the head holds them against base tilt.
     void setAngles(float yawAngle, float pitchAngle);
-
+    void setAnglesWithRates(float yaw, float pitch, float yawRate, float pitchRate);
+    float getWorldYawRate() const { return yawAngularVelocity; }
+    // IMU yaw advanced over the IMU latency the yaw controller assumes (`lat`):
+    // the head's world yaw now, not when the IMU sampled it.
+    float getCurrentImuYaw() const { return yawAngleRelativeWorld + yawAngularVelocity * lat; }
+    float getAimPitch();
+    float getAimPitchRate();
 
 private:  // Private Methods
-    int getPitchVoltage(float targetAngle, float pitchAngleRelativeGimbal, float pitchAngularVelocity, float dt);
+    int getPitchVoltage(float targetAngle, float pitchAngleRelativeGimbal, float pitchAngularVelocity, float dt,
+                        std::optional<float> targetRate = std::nullopt);
+    float toEncoderPitch(float worldPitch) const;
+    float getPitchJointRate();
     int getYawVoltage(float driveTrainAngularVelocity, float yawAngleRelativeWorld, float yawAngularVelocity, float desiredAngleWorld, float inputVel, float dt);
 
     void resetEncoderIfGainPower();
-
 };
 }  // namespace subsystems

@@ -84,8 +84,15 @@ public:
             trigger->update();
         }
 
-        //if we don't have ref uart or we do and we aren't currently in game, we are able to stop flywheels by buttons
-        if(!drivers->refWrapper.inGame()){
+        rescheduleMoveJoystick = drivetrain.isInControllerMode;  // drivetrainFollowJoystick
+        rescheduleMoveKeyboard = drivetrain.isInKeyboardMode;    // drivetrainFollowKeyboard
+
+        rescheduleLookJoystick = drivers->commandScheduler.isCommandScheduled(&lookJoystick);
+        rescheduleLookJoystickOffset = drivers->commandScheduler.isCommandScheduled(&lookJoystickOffset);
+        rescheduleLookMouse = drivers->commandScheduler.isCommandScheduled(&lookMouse);
+
+        // if we don't have ref uart or we do and we aren't currently in game, we are able to stop flywheels by buttons
+        if (!drivers->refWrapper.inGame()) {
             stopFlywheelTrigger.update();
         }
     }

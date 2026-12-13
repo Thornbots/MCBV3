@@ -23,7 +23,7 @@ void OdometrySubsystem::refresh() {
 
     if (blue != isBlue) {
         // A new start: raw aim (fromStart) jumps between team starts, 9.25 m red to blue,
-        // and the old navigation offset no longer applies. Jetson consumers must not 
+        // and the old navigation offset no longer applies. Jetson consumers must not
         // interpolate across this step (UART_PROTOCOL.md, message types).
         isBlue = blue;
         offsetX = 0.0f;
@@ -45,12 +45,13 @@ float OdometrySubsystem::getStartYaw() {
 
 
 // the pods are x right, y forward of the start: forward is raw y, left is raw -x
-void OdometrySubsystem::relocalizeTo(float newX, float newY) {
-    if (!std::isfinite(newX) || !std::isfinite(newY)) return;
-    updateAimPosition();
+bool OdometrySubsystem::relocalizeTo(float newX, float newY) {
+    if (!std::isfinite(newX) || !std::isfinite(newY)) return false;
+    if (!updateAimPosition()) return false;
     offsetX = newX - aimPosition.getX();
     offsetY = newY - aimPosition.getY();
     navigationLocalized = true;
+    return true;
 }
 
 
@@ -63,10 +64,17 @@ float OdometrySubsystem::getY() {
 
 
 // Pods are (right, forward) at boot; rotate (forward, left) into field axes.
-void OdometrySubsystem::updateAimPosition() {
-    const Vector2d pods(odoUnit->getRawY(), -(odoUnit->getRawX()));
+bool OdometrySubsystem::updateAimPosition() {
+    const float rawX = odoUnit->getRawX();
+    const float rawY = odoUnit->getRawY();
+    if (!std::isfinite(rawX) || !std::isfinite(rawY)) {
+        navigationLocalized = false;
+        return false;
+    }
+    const Vector2d pods(rawY, -rawX);
     aimPosition = aimPosition + (pods - lastPodPosition).rotate(getStartYaw());
     lastPodPosition = pods;
+    return true;
 }
 float OdometrySubsystem::getAimX() {
     updateAimPosition();

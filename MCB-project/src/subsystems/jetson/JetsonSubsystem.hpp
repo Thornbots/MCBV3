@@ -49,8 +49,8 @@ enum OdomStatus : uint8_t{
     ODOM_I2C_DEAD_DRIVETRAIN = 3    // I2C bus dead, drivetrain odometry instead
 };
 
-// Every x/y and yaw on the wire is in the field frame: REP-105, (0, 0) at the field
-// centre, x toward blue's base (OdometrySubsystemConstants.hpp), like OdometrySubsystem.
+// Navigation fixes use the field frame; raw POSE starts at (0, 0).
+// Field x points toward blue's base (OdometrySubsystemConstants.hpp).
 
 // =================== Incoming message types =======================
 
@@ -75,8 +75,9 @@ struct CvTarget
 } modm_packed;
 static_assert(sizeof(CvTarget) == 13, "CV_TARGET payload is 13 bytes");
 
-static constexpr uint8_t TARGET_STATE_FLAG_VALID = 0x01;               // clear: unconverged, aim at panel only
+static constexpr uint8_t TARGET_STATE_FLAG_VALID = 0x01;               // assigned model
 static constexpr uint8_t TARGET_STATE_FLAG_TYPE_C_BASED_PATROL = 0x02; // as CV_TARGET's bit 1
+static constexpr uint8_t TARGET_STATE_FLAG_CLEAR = 0x04;               // release; overrides valid
 // Tracked enemy armor model in raw aim odom at the state's stamp. Ages are the
 // bridge's at write time; the MCB adds time since receipt.
 struct TargetState
@@ -93,13 +94,16 @@ struct TargetState
     uint16_t detection_age_ms;  // write time - detection_stamp
     uint16_t track_id;
     uint8_t confidence;     // round(confidence * 255)
-    uint8_t flags;          // TARGET_STATE_FLAG_*; 2-7 reserved (0)
+    uint8_t flags;          // TARGET_STATE_FLAG_*; 3-7 reserved (0)
 } modm_packed;
 static_assert(sizeof(TargetState) == 80, "TARGET_STATE payload is 80 bytes");
 static_assert(offsetof(TargetState, yaw) == 36 && offsetof(TargetState, radius) == 44 &&
               offsetof(TargetState, z_offset) == 52 && offsetof(TargetState, panel) == 60 &&
               offsetof(TargetState, state_age_ms) == 72 && offsetof(TargetState, track_id) == 76 &&
               offsetof(TargetState, flags) == 79, "TARGET_STATE offsets");
+// The bridge stamps ages as it starts writing; the frame (7-byte DJI header,
+// payload, CRC16) completes one airtime later, when the MCB stamps receipt.
+static constexpr float TARGET_STATE_AIRTIME_S = UARTCommunication::wireTimeUs(7 + sizeof(TargetState) + 2) * 1e-6f;
 
 //where lidar thinks the robot is
 struct Relocalize
@@ -118,7 +122,7 @@ struct Pose
     float vel_x;      //meters/second
     float vel_y;      //meters/second
     float head_pitch; //rad
-    float head_yaw;   //rad, field frame, counterclockwise, [0, 2pi)
+    float head_yaw;   //rad, field frame, counterclockwise, fmod range (-2pi, 2pi)
     OdomStatus odom_status;
 } modm_packed;
 
@@ -165,14 +169,18 @@ private:  // Private Variables
     OdometrySubsystem* odo;
     HitRing hitRing{drivers, gimbal};
 
-    // Sentry Pico values arrive every ~260 ms (max gap 230 ms stale, 2026-10-26); ~2x that.
-    static constexpr uint32_t POD_STALE_MS = 500;
     uint32_t nextTelemetryMs = tap::arch::clock::getTimeMilliseconds() + 10U;
     uint32_t lastRefreshMs = tap::arch::clock::getTimeMilliseconds();
     uint8_t messageCount = 0;
     std::array<uint8_t, 128> debugPayload{};
     size_t debugLength = 0;
     bool debugPending = false;
+    bool relocalizeAckPending = false;
+    uint32_t relocalizeAckMs = 0;
+    TargetState targetMailbox{}, clearMailbox{};
+    uint32_t targetReceivedMs = 0, clearReceivedMs = 0;
+    bool targetPending = false, clearPending = false;
+    static void receiveTarget(void* context, const uint8_t* bytes, uint16_t length, uint32_t receivedMs);
 
 
 public:  // Public Methods

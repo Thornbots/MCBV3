@@ -4,6 +4,7 @@
 #include "tap/control/command.hpp"
 
 #include "subsystems/drivetrain/DrivetrainSubsystem.hpp"
+#include "subsystems/drivetrain/SawtoothSpin.hpp"
 #include "subsystems/gimbal/GimbalSubsystem.hpp"
 
 #include "drivers.hpp"
@@ -19,12 +20,14 @@ enum ControlMode { KEYBOARD, CONTROLLER, DISABLED  };
 
 class DrivetrainDriveCommand : public tap::control::Command {
 public:
-    DrivetrainDriveCommand(src::Drivers* drivers, DrivetrainSubsystem* drive, GimbalSubsystem* gimbal, DriveMode driveMode, ControlMode controlMode)
+    DrivetrainDriveCommand(src::Drivers* drivers, DrivetrainSubsystem* drive, GimbalSubsystem* gimbal,
+                           DriveMode driveMode, ControlMode controlMode, SawtoothSpinConfig spinConfig = {})
         : drivers(drivers),
           drivetrain(drive),
           gimbal(gimbal),
           driveMode(driveMode),
-          controlMode(controlMode) {
+          controlMode(controlMode),
+          sawtoothSpin(spinConfig) {
         addSubsystemRequirement(drive);
     }
 
@@ -50,6 +53,7 @@ private:
     GimbalSubsystem* gimbal;
     DriveMode driveMode;
     ControlMode controlMode;
+    SawtoothSpin sawtoothSpin;
     float x, y, r;
     bool boost;
     bool autoBoost;

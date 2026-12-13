@@ -6,6 +6,7 @@
 namespace commands {
 
 void DrivetrainDriveCommand::initialize() {
+    sawtoothSpin.reset();
     x = 0;
     y = 0;
     r = 0;
@@ -40,6 +41,7 @@ void DrivetrainDriveCommand::execute() {
         x = drivers->remote.getChannel(Remote::Channel::LEFT_HORIZONTAL);
         y = drivers->remote.getChannel(Remote::Channel::LEFT_VERTICAL);
     } else {
+        sawtoothSpin.reset();
         drivetrain->stopMotors();
         return;
     }
@@ -54,16 +56,18 @@ void DrivetrainDriveCommand::execute() {
         drivetrain->linearVelocityMultiplierTimes100 = MIN_LINEAR_VELOCITY_TIMES_100;
 
     if (driveMode == DriveMode::NO_SPIN || !gimbal->isYawMotorOnline()) {
+        sawtoothSpin.reset();
         autoBoost = false;
         r = 0;
         x *= MAX_NOSPIN_LINEAR_VELOCITY_TIMES_100 / 100.0f;
         y *= MAX_NOSPIN_LINEAR_VELOCITY_TIMES_100 / 100.0f;
     } else if (driveMode == DriveMode::BEYBLADE) {
         autoBoost = true;
-        r = SPIN_VELOCITY;
+        r = sawtoothSpin.speed(SPIN_VELOCITY);
         x *= drivetrain->linearVelocityMultiplierTimes100 / 100.0f;
         y *= drivetrain->linearVelocityMultiplierTimes100 / 100.0f;
     } else {
+        sawtoothSpin.reset();
         autoBoost = false;
         x *= MAX_LINEAR_SPEED;
         y *= MAX_LINEAR_SPEED;

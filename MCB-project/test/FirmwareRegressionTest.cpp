@@ -11,6 +11,7 @@
 #include "modm/container/deque.hpp"
 #include "subsystems/odometry/OdometrySubsystem.hpp"
 #include "subsystems/odometry/OdometrySubsystemConstants.hpp"
+#include "subsystems/jetson/JetsonSubsystem.hpp"
 
 namespace {
 class Drivers : public tap::Drivers {
@@ -57,6 +58,28 @@ TEST(OdometryFramesTest, RelocalizationChangesNavigationButPreservesRawAim) {
     EXPECT_FLOAT_EQ(odometry.getY(), 3.0f);
     EXPECT_NEAR(odometry.getAimX(), rawX + 0.3f, 1e-6f);
     EXPECT_NEAR(odometry.getAimY(), rawY + 0.5f, 1e-6f);
+    hosted::sensors = {};
+}
+
+TEST(OdometryFramesTest, InvalidPodDoesNotPoisonAccumulationOrPermitRelocalization) {
+    src::Drivers drivers;
+    hosted::sensors = {};
+    subsystems::OdometrySubsystem odometry(&drivers, nullptr);
+    odometry.relocalizeTo(1.0f, 2.0f);
+    ASSERT_TRUE(odometry.isNavigationLocalized());
+    hosted::sensors.podX = std::numeric_limits<float>::quiet_NaN();
+    odometry.getAimX();
+    EXPECT_FALSE(odometry.isNavigationLocalized());
+    odometry.relocalizeTo(3.0f, 4.0f);
+    EXPECT_FALSE(odometry.isNavigationLocalized());
+    hosted::sensors.podX = 0.3f;
+    hosted::sensors.podY = 0.5f;
+    EXPECT_NEAR(odometry.getAimX(), 0.3f, 1e-6f);
+    EXPECT_NEAR(odometry.getAimY(), 0.5f, 1e-6f);
+    odometry.relocalizeTo(3.0f, 4.0f);
+    EXPECT_TRUE(odometry.isNavigationLocalized());
+    EXPECT_FLOAT_EQ(odometry.getX(), 3.0f);
+    EXPECT_FLOAT_EQ(odometry.getY(), 4.0f);
     hosted::sensors = {};
 }
 
@@ -141,3 +164,27 @@ TEST(ModmIteratorTest, SupportsStandardAlgorithmsWithConstTraits) {
     EXPECT_EQ(std::distance(values.begin(), values.end()), 2);
     EXPECT_EQ(*std::next(values.begin()), 7);
 }
+
+TEST(UARTCommunicationTest, PingDoesNotRestampTheUnconsumedTargetMailbox) {
+    hosted::timeMs=10;
+    Drivers drivers;
+    communication::UARTCommunication uart(&drivers, tap::communication::serial::Uart::Uart1, true);
+    uart.setPingHandler(nullptr, [](void*, uint8_t, uint32_t) {});
+    communication::UARTCommunication::ReceivedSerialMessage message{};
+    message.messageType=7; message.header.dataLength=80;
+    uart.messageReceiveCallback(message);
+    hosted::timeMs=599;
+    message.messageType=5; message.header.dataLength=1;
+    uart.messageReceiveCallback(message);
+    EXPECT_TRUE(uart.hasNewMessage());
+    EXPECT_EQ(uart.getLastReceivedTime(),10U);
+    EXPECT_EQ(uart.getLastMsg().messageType,7);
+    EXPECT_TRUE(uart.isConnected());
+}
+
+TEST(UARTCommunicationTest, TargetStateAgeAddsTheWholeFrameAirtime) {
+    // 7-byte header, 80-byte payload and CRC16 at 115200 8N1: 7.73 ms.
+    EXPECT_EQ(communication::UARTCommunication::wireTimeUs(89), 7726U);
+    EXPECT_FLOAT_EQ(TARGET_STATE_AIRTIME_S, 7726e-6f);
+}
+

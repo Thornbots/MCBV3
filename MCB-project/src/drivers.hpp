@@ -28,8 +28,15 @@
 
 #include "communication/I2CCommunication.hpp"
 #include "communication/UARTCommunication.hpp"
+
 #include "util/RefWrapper.hpp"
-#include "util/hitTracker.hpp"
+#include "util/SentryBuzzer.hpp"
+#include "util/HitTracker.hpp"
+#include "util/ImuRecalibration.hpp"
+#include "util/MappingMachine.hpp"
+#ifdef MCB_CAN_BUS_HEALTH
+#include "util/CanBusHealth.hpp"
+#endif
 
 #define PRINT(msg_to_send ...) ({\
     char str[BUFSIZ]; \
@@ -53,7 +60,16 @@ public:
     communication::UARTCommunication uart;
     ImuRecalibration recal;
     RefWrapper refWrapper{this};
-    HitTracker hitTracker{this}; 
+    MappingMachine mapping;
+#ifdef MCB_CAN_BUS_HEALTH
+    CanBusHealth canHealth;
+#endif
+#ifdef SENTRY
+    SentryBuzzer buzzer{&pwm};
+    HitTracker hitTracker{this, &buzzer};
+#else
+    HitTracker hitTracker{this};
+#endif
 
     
     void executeCalibration() {

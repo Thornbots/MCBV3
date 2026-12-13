@@ -5,7 +5,26 @@
 
 namespace subsystems {
 
-JetsonSubsystem::JetsonSubsystem(src::Drivers* drivers, GimbalSubsystem* gimbal, OdometrySubsystem* odo) : tap::control::Subsystem(drivers), drivers(drivers), gimbal(gimbal), odo(odo) {}
+JetsonSubsystem::JetsonSubsystem(src::Drivers* drivers, GimbalSubsystem* gimbal, OdometrySubsystem* odo) : tap::control::Subsystem(drivers), drivers(drivers), gimbal(gimbal), odo(odo) {
+    drivers->uart.setTargetHandler(this, receiveTarget);
+}
+
+void JetsonSubsystem::receiveTarget(void* context, const uint8_t* bytes, uint16_t length, uint32_t receivedMs) {
+    if (length != sizeof(TargetState)) return;
+    auto& self = *static_cast<JetsonSubsystem*>(context);
+    TargetState in{};
+    std::memcpy(&in, bytes, sizeof(in));
+    if (in.flags & TARGET_STATE_FLAG_CLEAR) {
+        self.clearMailbox = in;
+        self.clearReceivedMs = receivedMs;
+        self.clearPending = true;
+        self.targetPending = false;
+    } else if (in.flags & TARGET_STATE_FLAG_VALID) {
+        self.targetMailbox = in;
+        self.targetReceivedMs = receivedMs;
+        self.targetPending = true;
+    }
+}
 
 void JetsonSubsystem::initialize() {
     drivers->commandScheduler.registerSubsystem(this);
@@ -62,6 +81,16 @@ void JetsonSubsystem::refresh() {
     if (getMsg(&ping)) sendMsg(&ping);
 #endif
 
+    if (relocalizeAckPending) {
+        if (now - relocalizeAckMs > 100U) {
+            relocalizeAckPending = false;
+        } else if (drivers->uart.isWireIdle()) {
+            uint8_t ack = 7;
+            drivers->uart.sendMsg(&ack, PING, 1);
+            relocalizeAckPending = false;  // A partial write must not be retried.
+        }
+    }
+
     if (static_cast<int32_t>(now - nextTelemetryMs) >= 0) {
         if (!drivers->uart.isWireIdle()) return;
         messageCount++;
@@ -74,10 +103,10 @@ void JetsonSubsystem::refresh() {
                 odo->getAimY(),
                 odo->getXVel(),
                 odo->getYVel(),
-                gimbal->getPitchEncoderValue(),
-                std::fmod(gimbal->getYawAngleRelativeWorld() + odo->getStartYaw(), 2 * PI),  // field yaw
+                gimbal->getAimPitch(),  // aim frame, base tilt included
+                std::fmod(gimbal->getCurrentImuYaw() + odo->getStartYaw(), 2 * PI),  // field yaw
 #if defined(SENTRY)
-                drivers->i2c.odom.isFresh(tap::arch::clock::getTimeMilliseconds(), POD_STALE_MS)
+                drivers->i2c.odom.isFresh(tap::arch::clock::getTimeMilliseconds(), src::POD_STALE_MS)
                     ? OdomStatus::ODOM_PODS : OdomStatus::ODOM_I2C_DEAD
 #else
                 OdomStatus::ODOM_PODS
@@ -92,8 +121,8 @@ void JetsonSubsystem::refresh() {
                 0.0f,
                 0.0f,
                 0.0f,
-                gimbal->getPitchEncoderValue(),
-                std::fmod(gimbal->getYawAngleRelativeWorld() + odo::BOOT_YAW, 2 * PI),
+                gimbal->getAimPitch(),  // world aim pitch, as on the sentry
+                std::fmod(gimbal->getCurrentImuYaw() + odo::BOOT_YAW, 2 * PI),
                 OdomStatus::ODOM_I2C_DEAD};  // protocol code 2: x/y/vel have no source
             sent = sendMsg(&p);
         } else {  // if(drivers->refSerial.getRefSerialReceivingData()) {
@@ -126,8 +155,9 @@ void JetsonSubsystem::refresh() {
 
 void JetsonSubsystem::checkApplyRelocalize() {
     Relocalize relocalize_msg;
-    if (getMsg(&relocalize_msg)) {
-        odo->relocalizeTo(relocalize_msg.x, relocalize_msg.y);
+    if (getMsg(&relocalize_msg) && odo->relocalizeTo(relocalize_msg.x, relocalize_msg.y)) {
+        relocalizeAckPending = true;
+        relocalizeAckMs = tap::arch::clock::getTimeMilliseconds();
     }
 }
 
@@ -147,9 +177,12 @@ bool JetsonSubsystem::getCvTarget(CvTarget* cvTarget) {
     return getMsg(cvTarget);
 }
 bool JetsonSubsystem::getTargetState(TargetState* targetState, uint32_t* receivedMs) {
-    const uint32_t received = drivers->uart.getLastReceivedTime();
-    if (!getMsg(targetState)) return false;
-    if (receivedMs != nullptr) *receivedMs = received;
+    if (!clearPending && !targetPending) return false;
+    const bool clear = clearPending;
+    *targetState = clear ? clearMailbox : targetMailbox;
+    if (receivedMs != nullptr) *receivedMs = clear ? clearReceivedMs : targetReceivedMs;
+    if (clear) clearPending = false;
+    else targetPending = false;
     return true;
 }
 };  // namespace subsystems

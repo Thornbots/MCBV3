@@ -15,8 +15,6 @@ static constexpr float MOUSE_PITCH_PROPORTIONAL = 0.00005;
 static constexpr float CONTROLLER_YAW_PROPORTIONAL = -0.005;
 static constexpr float CONTROLLER_PITCH_PROPORTIONAL = -0.005;
 
-static constexpr int LATENCY_Q_SIZE = 23; //12 cycles = 24ms
-
 static constexpr float PITCH_RECAL_THRESHOLD = -0.5;
 static constexpr float PITCH_MAPPING_THRESHOLD = 0.5;
 static constexpr float RECAL_HOLD_TIME = 3000; // milliseconds to hold controller combo until recalibration
@@ -50,7 +48,7 @@ static constexpr float MAX_PITCH_DOWN = PI_CONST / 180 * 5;
 
 static constexpr float YAW_OFFSET = 7*PI/4;
 
-static constexpr float PITCH_OFFSET = 0.18f;  // to make gimbal horizontal when told to go to 0
+static constexpr float PITCH_OFFSET = -0.26f;  // to make gimbal horizontal when told to go to 0
 
 static constexpr float SECOND_PITCH_OFFSET = 0.1f;
 
@@ -59,6 +57,14 @@ static constexpr float YAW_TOTAL_RATIO = 32319.0f / 748.0f;  // unitless, ratio 
 static constexpr int YAW_DIST_RANGE = 18000;
 
 static constexpr float PITCH_RATIO = 3.0f;
+
+// Barrel forward at zero pitch, in BMI088 axes. The sim models the IMU in the
+// yaw-link frame; the robot's board mount is unverified (ROBOT_TESTS base tilt).
+static constexpr float IMU_BARREL_FORWARD[3] = {1.0f, 0.0f, 0.0f};
+// Pitch encoder sense: -1 when positive pitch points the barrel down (ROS +y).
+static constexpr float PITCH_UP_SIGN = -1.0f;
+// High-pass time constant of the base tilt; longer tilts join the encoder frame.
+static constexpr float BASE_TILT_TAU_S = 2.0f;
 
 #elif defined(INFANTRY)
 constexpr static int YAW_MOTOR_MAX_SPEED = 1000;  // TODO: Make this value relevent

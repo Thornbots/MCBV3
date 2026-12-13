@@ -59,6 +59,14 @@ These arguments will work for `scons build` too!
 In the VS Code dev container (Linux host), `Ctrl+Shift+B` runs `scons run` for the
 robot selected as the C/C++ configuration in the status bar. The container matches CI's
 toolchain and sees the host's USB debug probe; plug the probe in before flashing.
+The container runs as non-root `ubuntu`, so install the probe's udev rule on the host
+once (otherwise OpenOCD reports `unable to open CMSIS-DAP device`):
+
+```bash
+sudo install -m 644 .devcontainer/60-cmsis-dap.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger
+```
+
 Open it from the Isaac ROS workspace's `firmware/MCBV3` submodule: it mounts the whole
 workspace at its host path, so git and the workspace policy hooks work. Standalone clones
 are not supported.
@@ -201,7 +209,14 @@ Mapping to Ready; PING 4 moves Ready or Done to Mapping. PING 6 (fail) moves
 Setup to Done and cancels start retries. Save in Ready immediately
 enters Done. Save in Mapping sends the incomplete-save request and stays in
 Mapping. Other source states ignore these requests. Main is restored only by
-restarting the firmware. A failed final save can return Done to Mapping with
+restarting the firmware. Stale Pico I2C reads (the same 500 ms freshness test
+as POSE `ODOM_I2C_DEAD`) latch any active MMM state into OdomFault until
+restart, even if reads recover. OdomFault stops drive, discards save holds,
+cancels queued saves and odd request retries, and keeps the other MMM motor
+restrictions. Remote disconnect still stops every motor. PING 2/4/6 are
+echoed without changing state; cancelled 1/3 transactions ignore late ACKs.
+OdomFault lights steady red with green off. A failed final save can return
+Done to Mapping with
 PING 4, restoring manual drive under Mapping's restrictions. This cancels any
 pending save request, queued save or final save echo; only a fresh operator save
 can send another save request.
@@ -211,8 +226,7 @@ joysticks: left horizontal/right, left vertical/forward, right horizontal/turn.
 Translation magnitude is capped at 0.4 m/s and rotation at 0.5 rad/s; tune
 `MAPPING_MAX_TRANSLATION_MPS` and `MAPPING_MAX_ROTATION_RADPS` in
 `src/subsystems/jetson/MappingDrive.hpp`. No boost or autonomous drive participates.
-Remote disconnect stops drive but keeps odometry pod pointing active in every
-MMM state. Every active MMM state disables flywheels and
+While connected, odometry pods point forward in every MMM state. Every active MMM state disables flywheels and
 indexing, including indexer homing, and holds pitch level and yaw aligned with
 the chassis front. Done adds no head-down pose. Ready lights steady green and
 pulses the buzzer for 100 ms every second using wrapping millisecond timers.
@@ -224,7 +238,16 @@ services MMM pings before POSE/REF_SYS; the sentry control hook calls the same
 ping service while IMU calibration skips scheduler refreshes. The hook schedules
 `MappingCommand`, which persistently owns drive, gimbal, flywheels, indexer and
 odometry, including disconnected output restrictions and Ready LEDs/buzzer.
-Ending the command clears green and silences the buzzer. Sentry trigger evaluation
+Ending the command clears green and releases its Ready sound.
+A sentry buzzer owner gives stale Pico I2C priority over Ready and hit sounds,
+including the silent gaps, and sounds only while the remote controller is
+connected. After a 3 s boot grace from the
+first control tick, stale reads while connected
+produce two 100 ms beeps at 2000 Hz separated by 100 ms, repeating every
+second. Fresh reads or remote disconnect stop the fault sound immediately; this alarm is not
+latched. Ready retains its 100 ms per second sound at 1000 Hz while connected. Constants live
+in `src/util/SentryBuzzer.hpp` (Ready timing in `MappingMachine.hpp`).
+Sentry trigger evaluation
 returns immediately throughout MMM, so ordinary triggers cannot replace these
 commands. The scheduler and IMU calibration mechanism are not suspended or
 re-zeroed by MMM. The hosted fixture also gates its direct drive overrides.
@@ -338,19 +361,42 @@ finite RELOCALIZE establishes the field navigation offset. Invalid non-finite
 coordinates leave the gate and previous offset unchanged. NAV_GOALs received
 before localization are discarded; driving needs a fresh goal after the fix.
 
-POSE adds this boot heading to the IMU-relative gimbal yaw; aiming and driving
-remove it when converting field targets into local commands. This also applies
+POSE adds this boot heading to the IMU-relative gimbal yaw, advanced by the
+yaw controller's 8 ms IMU latency (`GimbalSubsystem::getCurrentImuYaw`) so it
+matches the frame's stamp. The raw IMU yaw left the Jetson's camera TF 8-10 ms
+behind the head in sim. Aiming and driving
+remove the boot heading when converting field targets into local commands. This also applies
 to robots without odometry. Firmware owns no route or team start XY: the
 Jetson's [waypoint navigation](../../nav_pkg/README.md) sends NAV_GOALs in the
 field frame, and the right switch's up position schedules `AutoDriveCommand` to
-follow them. It holds the nearest field quarter turn while travelling, because
-the 0.84 m spin sweep is wider than the Starting Zone's 0.745 m doorway, and
-spins only within `SPIN_START_RADIUS` of the goal (with hysteresis); during
-the 3v3 countdown it spins in place.
+follow them. Translation requires a settled heading at the nearest field
+quarter turn, because the 0.84 m spin sweep is wider than the Starting Zone's
+0.745 m doorway. Spin starts only when the chassis slows within
+`SPIN_START_RADIUS` of the goal, inside the doorway waypoint tolerance.
+Translation waits for heading and yaw rate to settle after a spin, then holds
+the same heading tolerance with a wider yaw-rate band during travel. When
+navigation advances near a corner, the chassis follows a point on the new
+leg's centreline. The lookahead grows with progress, letting the chassis turn
+and accelerate while correcting onto the leg. Reversals target the previous
+goal directly. During the 3v3 countdown it spins in place.
 Frame conventions and payload semantics are owned by the workspace's
 [UART protocol](../../ros2_dji_serial_bridge/UART_PROTOCOL.md#message-types).
 Deploy matching firmware and Jetson packages together: unchanged payload
 sizes cannot detect a frame-semantic mismatch.
+
+### Sentry sawtooth spin
+
+Set `SAWTOOTH_SPIN` in
+[`SentryControl.hpp`](MCB-project/src/robots/sentry/SentryControl.hpp) and
+rebuild the sentry firmware. Set `enabled` to `true` to ramp from
+`minSpeedRadS` toward `maxSpeedRadS` over each `cycleTimeMs` interval.
+The command returns to the minimum at the cycle boundary and starts there
+when spin resumes. Use a positive cycle time and ordered, nonnegative speed
+magnitudes up to the existing manual spin magnitude. Equal speeds give a
+constant rate. Manual spin, countdown spin and autonomous spin at a waypoint
+use the same settings and retain their respective directions.
+
+### Aim geometry and board startup
 
 `AutoAimAndFireCommand` turns the barrel's line, not the yaw axis, through
 the CV_TARGET point: it adds `asin(OFFSET_X_PITCH_PIVOT_TO_BARREL / range)` to
@@ -368,66 +414,263 @@ DWT busy wait spent the whole guard repeatedly reading a peripheral register
 in Renode. The following remote-disconnected guard and IMU calibration still
 execute normally; no simulator hook skips firmware initialization.
 
+### Base tilt
+
+The sentry's yaw link pitches with the chassis on its suspension: up to 4°
+while braking or accelerating in sim `mcb_match`. The pitch encoder measures
+only head pitch relative to that link, so the encoder alone put the Jetson's
+camera TF and the planner's barrel off by the tilt. The tracker then read the
+tilt rate times range as a target velocity of 1–3 m/s (mostly vertical) on a
+target moving at 0–0.5 m/s, and drive shots went 10–20 cm low.
+
+`BaseTilt` (`src/util/BaseTilt.hpp`) propagates world up through the yaw-link
+gyro and projects it on the zero-pitch barrel direction
+(`IMU_BARREL_FORWARD`, `PITCH_UP_SIGN`). It high-passes the result over
+`BASE_TILT_TAU_S` (2 s), so a held tilt and gyro bias settle into the encoder
+frame instead of drifting; the accelerometer is not used, since chassis
+acceleration is what causes the tilt. `getAimPitch()` adds it, as infantry and
+hero add IMU roll. The planner's measured gate and every robot's POSE
+`head_pitch` use this aim pitch, which is world pitch relative to the
+heading-fixed `root`.
+
+Chicken mode: every pitch setpoint (`setAngles`, `setAnglesWithRates`,
+`updateMotors`) is world pitch, and `getPrevTargetPitch()` reports it in that
+frame. The gimbal subtracts the tilt to get the encoder target and subtracts
+the tilt rate from the planner's world pitch-rate feed-forward, zeroed at a
+pitch stop; feedback is the joint rate, matching the encoder-frame target.
+`test/GimbalChickenModeTest.cpp` covers these paths. The hosted fixture feeds gyro x/y from
+sim's yaw-link IMU. The robot board's IMU axes are not verified
+([ROBOT_TESTS](../../docs/ROBOT_TESTS.md#consolidated-hardware-checks)).
+
 ### MCBV3 aiming planner
 
-The MCB owns aiming after tracking
-([TARGET_STATE](../../ros2_dji_serial_bridge/UART_PROTOCOL.md#target_state-id7--tracked-enemy-armor-model)):
-`src/subsystems/jetson/AimPlanner.{hpp,cpp}` is the Jetson's former `point_to_cv_target`
-planner ported to float with no hardware dependencies (hosted `AimPlannerTest`).
-Semantics are the Jetson's: `choose_panel` with held-panel hysteresis, `plan_shot`
-(panel lead; spin-mode shotgating, or chase when enabled; acceleration and shooter-velocity
-lead on a time-of-flight fixed point), `fire_exit_s`, spin hysteresis and the fire lock.
-Rationale and measurements: [thornbots_pkg design notes](../../thornbots_pkg/README.md).
+<a id="target-handoff-redesign-proposed-review-before-implementation"></a>
 
-`AutoAimAndFireCommand` priority: held target state (state age under the 0.5 s timeout)
-over the idle CV_TARGET point (200 ms validity) over hit turn and firmware patrol.
-A held state makes no hit turn, and the idle point never fires. Age = wire age plus time
-since receipt. Every replan period the command propagates the state, plans from the
-shooter at the state's stamp (odometry position less velocity times state age, at the pivot
-height) and holds that aim until the next period. `valid` clear aims at `panel` without
-lead or fire. Fire needs `valid`, confidence of at least 0.5, detection age at most
-0.15 s, the fire lock, and a planned delay. A request waits
-`max(0, alignment + max(latency, min delay) - FIRING_LATENCY_TIME)` from the plan time
-(the exit time includes the indexer latency, which the sentry timed at 20 ms on the
-robot 2026-10-28). While a request is pending the command holds the aim it was planned for.
-Track change or timeout resets the lock and panel hold.
+#### Target handoff redesign
 
-Tuned values (`AimPlannerConstants.hpp`, moved unchanged from the Jetson defaults):
+Implemented for `nightly` coordinated integration with matching Jetson
+packages and firmware reflash. Board timing acceptance remains outstanding;
+[validation evidence](docs/managed-aim-2026-11-12.md) separates hosted results
+from Type C requirements. Jetson assignment/update/clear semantics belong to
+the [TARGET_STATE contract](../../ros2_dji_serial_bridge/UART_PROTOCOL.md#proposed-target-assignment-update-and-clear);
+the [target manager](../../thornbots_pkg/README.md#target_manager)
+owns assignment policy. The bridge remains a translator.
 
-| Value | Setting |
-|---|---|
-| replan period | 25 ms (the Jetson's 40 Hz tick) |
-| gimbal lag | 0.05 s |
-| firmware latency / min fire delay | 20 ms (`FIRING_LATENCY_TIME`) / 0.040 s |
-| lead, ToF iterations | on, 3 |
-| spin mode | shotgating (chase off, margin 0); enter 3.0 rad/s, exit 2.0 |
-| panel switch margin | 0.3 rad |
-| muzzle speed | `initialShotVelocity` |
-| fire confidence | 0.5 (`confidence / 255`) |
-| fire lock / grace | 1.0 s / 0.3 s; stationary bypass below 0.1 m/s outside spin |
-| max detection age to fire / target timeout | 0.15 s / 0.5 s |
+The automatic aim command has two explicit states:
 
-The fire lock counts milliseconds on the MCB clock (wrap-safe), not the Jetson's node clock.
-The orange debug circle shows for 100 ms after a shot is scheduled.
+| State | Gimbal behavior | Firing | Transition |
+| --- | --- | --- | --- |
+| WAITING FOR TARGET | Existing idle CV_TARGET looks, firmware patrol and permitted hit turn | Never | An assigned model enters TRACKING AND SHOOTING |
+| TRACKING AND SHOOTING | Replan every 5 ms; advance the setpoint with planner rates between replans | Shot window open **and** predicted impact inside the panel, with existing indexer/referee interlocks | Clear or link expiry enters WAITING FOR TARGET |
 
-Absolute aim points use a filtered angular-rate estimate over the 1 ms
-controller ticks: a 40 Hz point update must not become a one-tick velocity
-impulse. The estimator wraps yaw differences, treats jumps above 0.25 rad as
-target handoffs, and resets when leaving absolute aiming. Manual incremental
-commands retain their rate semantics.
+Startup and command termination reset to WAITING FOR TARGET. Assignment replaces
+the held model immediately. A track-id change also resets panel selection, spin
+hysteresis and aim-rate history; a same-track refresh preserves them. Clear and
+link expiry discard the held model, cancel any unissued shot request and reset
+planner state before the next firing decision. No shot request survives a target
+change. A shot already physically committed to the indexer cannot be recalled.
+Receipt-based link expiry and flag precedence are defined only in the wire
+contract. Idle CV_TARGET messages cannot replace an assigned model.
 
-The gimbal controller uses the main scheduler's 1 ms interval. Its 8 ms yaw
-predictor integrates geared output torque and the configured viscous/static
-friction; the torque history starts at zero. Simulator sensor age must match
-this predictor. The sentry ballistic solver assumes 22 m/s, the shot speed the team set
-from the robot (2026-10-28); Jetson and sim use the same value. Calibration evidence lives in the
+**Continuous aim and rates.** At `|TargetState.yaw_rate| > π/2 rad/s` (0.25 Hz),
+hold the predicted face-crossing line and fire only at a predicted crossing.
+The named `SHOT_GATING_RAD_S` constant supplies `AimTuning.shot_gating_rad_s`.
+At or below it, retain facing-panel chase from
+[PR #140](https://github.com/Thornbots/MCBV3/pull/140). The cutout uses the carried
+model rate directly, independently of the existing spin-classification hysteresis.
+Both modes retain translation/acceleration lead and measured impact/window gates.
+Fixed aim follows the translating target's shooter-facing radius and selected
+panel height; it does not follow that panel around the target. Replan
+every **5 ms**, including while an issued shot is in flight. At 3–4 mm/ms, a target moves
+15–20 mm between replans against a 135 mm panel; rate feedforward carries its
+first-order motion between solves. This halves the unmodeled motion of a 10 ms
+period while leaving five controller ticks per expensive solve. This replaces the
+25 ms hold, its mid-hold timing term and frozen aim during pending requests. New assignments, clears and handoffs take effect
+immediately rather than waiting for the next scheduled solve.
+The center propagates with constant acceleration and armor with rigid spin from
+the carried model stamp. Normal
+refresh propagation is about 200 ms; link expiry bounds a stopped sender.
+
+The planner returns yaw/pitch setpoints and their rates from the same
+continuous intercept solution. These rates enter the absolute-angle
+gimbal controller as feedforward, bypassing `AngleSetpointRate` for tracking.
+Each intervening 1 ms controller tick uses `last_solved_setpoint + planner_rate
+* elapsed_since_solve` as the requested setpoint.
+Idle absolute points can retain their filtered derivative. Rates include shooter
+motion, panel rotation and ballistic pitch in the same world-yaw, positive-down
+pitch convention as measured feedback. A panel switch or track handoff uses the
+new solution's rates without differentiating the jump; the measured-impact gate
+checks acquisition. This removes `gimbal_lag_s`: the gate measures physical following
+error. Hosted tests verify rate continuity; Type C timing acceptance remains pending.
+
+**On target means impact anywhere on the whole panel.** Let `L` be the calibrated
+request-to-muzzle latency (`FIRING_LATENCY_TIME`). Immediately before requesting
+a shot, extrapolate measured yaw and pitch to muzzle exit as
+`angle_exit = measured_angle + measured_rate * L`. Use physical gimbal rates in
+the setpoint frame, not motor RPM or setpoint derivatives. Predict the bore
+origin and shooter motion to that exit time, then launch the projectile from
+these measured-angle predictions using the same drag/gravity/pitch-bias model
+as the aim solve, including the same shooter-velocity compensation.
+
+Find the projectile's forward intersection with the chosen panel's moving plane,
+propagating the target's translation and spin to that intersection time. Let
+`p`, `c`, `u` and `v` be the impact point, panel center, unit width tangent and
+unit surface-height tangent at impact. The on-target test is:
+
+```text
+abs(dot(p - c, u)) <= 0.135 / 2
+abs(dot(p - c, v)) <= 0.125 / 2
+```
+
+This is a test in the actual panel plane, not independent yaw/pitch error bands.
+Include the complete outline, edges and corners, with no inset or dispersion
+margin. The height is **125 mm along the surface at its 15° tilt**, the Reticle
+comment's "height across the surface"; the 50 mm lit strip does not set the gate.
+Construct the plane and tangents from the chosen panel's actual modeled normal
+(yaw propagated to impact, with its 15° cant). Its angle to the shot and edge
+depths therefore produce the correct foreshortening for an oblique panel. Do not
+substitute a face-on rectangle or an inscribed angular box.
+
+Keep the requested **unclamped** ballistic pitch as the planner's aim reference;
+never replace it with the actuator's clamped command when assessing alignment.
+The final gate uses the predicted shot from measured motion: there is no
+`pitch_clamped` flag or separate veto. A travel-limited gimbal fails when its
+predicted impact misses the outline; if the shot still hits an edge or corner,
+take it. No valid forward intersection, a back-face/degenerate intersection or
+a nonfinite solution means no shot.
+
+<a id="chase-jump-hold"></a>
+**Chase-mode jump hold (sentry).** When a new same-track TARGET_STATE moves a
+non-spinning plan's aim point more than `jump_hold_m` (10 mm) away from where the
+previous plan, carried at its rates, had it, no fire request goes out for
+`jump_hold_s` (60 ms, about the yaw loop's settling after such a step). The
+spinning hold-the-line mode is exempt. Successive estimates that disagree mean the
+tracker has not settled, typically just after acquisition while both robots drive,
+and the head is still chasing the stepped plan. In sim drive shots fired within
+about 65 ms of such a jump hit 12 of 27 times, and later shots hit 16 of 16.
+On 15 tuning and 15 held-out hosted `mcb_match` encounters the hold raised drive
+valid contacts from 64.1% / 62.0% to 88.7% / 90.8%. Drive hits/s fell 44% / 37%,
+and time to defeat both opponents rose 8.8% / 2.6%
+([investigation](../../docs/investigations/drive-hits-2026-12-03.html)). Infantry and
+hero keep both values at 0 (off). The window needs the robot's gimbal settling
+([ROBOT_TESTS B-jump-hold](../../docs/ROBOT_TESTS.md#moving-aim)).
+
+Evaluate the selected mode's shot window for a shot exiting at `now + L` and impacting at
+`now + L + flight_time`. Fire only when that window and the on-target gate both
+pass in the current 1 ms control cycle. Advance the last plan with its rates
+between 5 ms replans, but evaluate the shot/window/outline gate from current
+measurements before each request. Waiting for a future window must not latch
+permission or freeze aiming: re-evaluate against the current model and measurements until
+request time. Existing heat, referee, indexer and remote-control interlocks
+remain prerequisites. The 1 s fire-lock dwell, grace window, confidence
+gate, stationary bypass, detection-age gate, `target_timeout_s` and
+`min_fire_delay_s` are removed. The link timeout replaces target expiry; measured alignment
+replaces the minimum fire delay. Confidence belongs to Jetson assignment.
+
+**One ballistic model for pitch and flight time.** `Ballistics.hpp` is a ROS/hardware-free
+helper used by Reticle and AimPlanner. A successful solve returns
+pitch and flight time together, using the same muzzle speed, bore origin,
+pitch-down bias, gravity and horizontal quadratic drag as Reticle. For downrange
+displacement `d` from the muzzle and initial horizontal speed `v_h`, its flight
+time is `expm1(k*d)/(k*v_h)` (`d/v_h` when `k == 0`). Both `d` and `v_h` depend
+on the solved pitch; center-to-center distance divided by muzzle speed is not a
+valid substitute.
+
+The bounded solve seeds the low-arc pitch with the gravity-only closed form,
+then takes at most **three Newton corrections** of the existing horizontal-drag
+height residual, with its analytic pitch derivative. Reuse sine/cosine,
+`expm1` and derivative intermediates; do not finite-difference the residual or
+nest Reticle's ten-step bisection inside each intercept iteration. Carry the
+pitch-dependent bore origin and bias through each correction. Stop early on a
+0.5 mm height residual; reject singular derivatives or failure to converge.
+Same-track solves reuse the last converged pitch/time seeds. Implicit ballistic
+and intercept derivatives provide rates without extra full solves.
+
+Acceptance over **1–8 m** downrange, across reachable panel heights and the
+configured muzzle speed, is at most **2 mrad pitch difference and 0.5 ms flight
+time difference** from today's ten-step Reticle solve plus its own drag flight
+time. The pitch tolerance allows the old bisection's roughly 1.53 mrad final
+resolution; also require the new residual bound against a converged reference.
+Include zero-drag, bore-offset and bias cases. Flight time and pitch must come
+from the same solution, with no gravity-only time substituted after correction.
+
+Solve the moving-panel intercept against that flight time, with shooter velocity
+compensation and the target evaluated at muzzle exit plus flight time. Resolve
+panel choice at impact consistently with chase. Use a bounded numerical solve
+with an explicit residual tolerance and failure result; the tunable fixed
+three-pass `tof_iterations` is removed. Cap the outer intercept correction at three steps,
+require a flight-time residual at most 0.1 ms and fail closed on nonconvergence.
+Keep panel identity fixed within each smooth solve and test neighboring
+candidates at a chase boundary. No convergence means no shot.
+
+Original Type C budget estimates (STM32F407 at 168 MHz, single-precision math,
+optimized build): **0.1–0.3 ms per normal 5 ms replan**, about 17–50 thousand cycles,
+with normal solves expected to converge before their hard limits; budget **0.5 ms** for
+handoff/neighbor candidates. Budget a further **0.05–0.15 ms per 1 ms firing
+check** for the measured-shot/moving-plane intersection, reusing the plan's
+flight-time seed with at most three scalar root corrections. These are operation
+budget estimates, not board measurements; libm and solver convergence dominate.
+Acceptance requires on-board cycle measurements of both paths, worst-case panel
+switches and iteration exhaustion, with the rest of the scheduler running and
+no missed 1 ms controller deadline. Optimize or split bounded solve work across
+ticks if necessary; hosted/Renode wall time cannot establish the board budget.
+
+`AimPlannerTest` covers both states, clear precedence, track changes, refresh
+preservation, exact receipt expiry/rollover, cadence/feedforward, window/outline
+conjunction, latency/rate signs, moving/oblique panels, edges/corners,
+travel-limited misses, and ballistic/intercept failures. Numerical sweeps compare
+the ten-step Reticle and a converged reference. Bench and timing results live in
+[the dated validation](docs/managed-aim-2026-11-12.md).
+
+`AimControl` owns the held frame and has no pending shot queue. Its replan
+solution describes muzzle exit; the controller back-projects its angles by
+`rate * FIRING_LATENCY_TIME` to request the current angles. Advancing those
+requests with the same rates then reaches the solved muzzle-exit direction,
+without counting firing latency twice. The gate still extrapolates actual
+measured motion independently. Shooter position is the current raw-odom pitch
+pivot; propagation uses the model's carried age separately.
+
+Each scalar Newton solve permits at most three corrections plus a final residual
+check. A replan tests at most two fixed-panel candidates, each with four outer
+residual evaluations and four inner ballistic evaluations: at most **32 height
+samples**. A gate permits four moving-plane residual evaluations. These are
+operation bounds, not cycle bounds. No claim of Type C deadline compliance is
+made until DWT measurements with the scheduler running pass the budget.
+
+Build with `aim-timing=true` to enable board DWT collection in
+`aim::aim_timing`: control ticks, replans, panel handoffs, failed plans and
+measured-shot gates each retain calls, maximum cycles and counts exceeding
+168,000 cycles (1 ms at 168 MHz). Inspect through a debugger; this adds no UART
+or ROS interface. Measure worst-case switches and iteration exhaustion as well
+as normal tracking, and separately check the complete scheduler's deadline.
+Hosted builds return zero DWT cycles and cannot satisfy this acceptance.
+
+#### Controller integration
+
+`AutoAimAndFireCommand` prioritizes an assigned model over idle CV_TARGET
+(200 ms validity), hit turn and patrol. Invalid/unassigned frames do not invoke
+a measured-panel fallback or extend the assignment link. Clear is accepted even
+with unusable model fields and another track id. Malformed assigned geometry is
+ignored without extending the link. A nonnegative radius is required. Dedicated
+TARGET_STATE mailboxes retain a clear before a later assignment, even when idle
+or other UART traffic arrives before the control tick. Confidence
+and detection age are diagnostic only; the Jetson must enforce assignment sanity.
+
+Source declarations in `AimPlannerConstants.hpp` own tuning. `Projections.hpp`
+provides the robot's speed-independent bore/drag/bias calibration to both Reticle
+and the command; `initialShotVelocity` supplies muzzle speed. The stand-in uses
+the sentry defaults and a perfect gimbal; it is not a controller-plant test.
+Tracking sends analytic yaw/pitch rates directly to the controllers; idle
+absolute points retain `AngleSetpointRate`. The measured gate uses world-yaw
+IMU rate and pitch encoder rate divided by gearing (plus base pitch motion on
+infantry/hero), in the same frame as its angle. Requested pitch remains unclamped;
+only the actuator command clamps it.
+
+The existing yaw predictor and its sensor-age requirements remain unchanged.
+Calibration evidence lives in the
 [sim accuracy investigation](../../sim/docs/aim-accuracy-2026-10-12.md).
-
-The sentry and infantry solver (same gimbal, shared constants) uses CAD pivot height and bore length (`Projections.hpp`), horizontal
-quadratic drag, and `SHOT_PITCH_DOWN_BIAS`, the angle shots leave below the solved pitch.
-Pitch encoder offset or ratio errors cancel because the camera rides the pitch head, so a
-miss that grows with range is boresight or flywheel lift: refit the bias from misses at two
-ranges, never by moving the pivot height (a height change only shifts where the miss is zero).
+Refit a range-dependent boresight/flywheel miss through pitch bias at two ranges,
+not by moving the pivot height.
 
 ## GCC compatibility
 
@@ -436,14 +679,25 @@ ranges, never by moving the pivot height (a height change only shifts where the 
 The hosted hardware pipe emits only the four-byte `MCB3` header before the
 first tick output; it supplies no start XY. It carries ten DJI CAN feedback packets and
 returns raw motor command words. Gimbal encoders and velocities use the same
-Taproot decoder as the board; only the hosted yaw home is fixed to the sim
-joint's boot zero. Sim applies motor forces inside gz's 1 ms step; its
+Taproot decoder as the board. Hosted yaw selects the rotor turn nearest the
+simulated joint's boot zero at startup, then unwraps CAN feedback through
+subsequent turns. Sim applies motor forces inside gz's 1 ms step; its
 [MCB emulator](../../sim/README.md#mcb-emulator) owns the plant and its limits.
+Pitch selects the calibrated angle nearest zero from the encoder's single-turn
+reading, which fixes pitch only modulo one motor turn (`2π / PITCH_RATIO`). Every
+robot's physical pitch travel stays within half that turn around zero, including
+boots on either side of the encoder wrap. Hero's `MAX_PITCH_UP` is 55°, but its
+head is mechanically limited to 45°, its half turn.
 The hosted remote switches follow stop/simple drive and automatic aim/fire
 selections, including arming after startup. The private pipe also carries
 three-axis gyro/specific force for the board adapter; the native fixture keeps
 its direct sensor interfaces. External velocity and NAV_GOAL drive remain
 explicit hosted fixture modes. E2E stages select the firmware waypoint command.
+When the MMM test opens its private control socket, `MappingStatus` additionally
+reports actual navigation x/y, raw aim x/y and the navigation-localized flag.
+These are measured after the control tick and let sim score held navigation
+against truth, including rejected or dropped fixes. This hosted-only fixture
+interface requires a matching sim checkout; it adds no UART telemetry.
 The Jetson UART format is unchanged. Hosted execution
 still bypasses board boot/calibration and cannot establish STM32 timing.
 Sim's optional [Type C board backend](../../sim/README.md#type-c-board-execution-with-renode)

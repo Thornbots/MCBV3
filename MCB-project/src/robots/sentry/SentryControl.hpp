@@ -3,6 +3,7 @@
 #include "robots/sentry/SentryHardware.hpp"
 #include "subsystems/drivetrain/DrivetrainDriveCommand.hpp"
 #include "subsystems/drivetrain/DrivetrainStopCommand.hpp"
+#include "subsystems/drivetrain/DrivetrainSubsystemConstants.hpp"
 #include "subsystems/flywheel/ShooterStartCommand.hpp"
 #include "subsystems/flywheel/ShooterStopCommand.hpp"
 #include "subsystems/gimbal/GimbalStopCommand.hpp"
@@ -119,6 +120,16 @@ public:
     }
 
     void updateMapping() override {
+        const auto now = tap::arch::clock::getTimeMilliseconds();
+        const bool fresh = drivers->i2c.odom.isFresh(now, src::POD_STALE_MS);
+        if (!fresh) drivers->mapping.reportOdomFault();
+        if (drivers->mapping.getState() == src::MappingMachine::State::OdomFault) {
+            drivers->buzzer.setReady(false);
+            drivers->leds.set(tap::gpio::Leds::Red, true);
+            drivers->leds.set(tap::gpio::Leds::Green, false);
+            drivers->leds.set(tap::gpio::Leds::Blue, false);
+        }
+        drivers->buzzer.update(now, fresh, drivers->remote.isConnected());
         // main skips the scheduler (and Jetson refresh) until the IMU is ready.
         if (!drivers->recal.getIsImuReady()) jetson.serviceMappingPing();
         if (!drivers->mapping.isActive() || isStopped || !drivers->remote.isConnected()) return;
@@ -171,6 +182,17 @@ public:
     subsystems::OdometrySubsystem odo{drivers, &odoUnit, &gimbal};
     subsystems::JetsonSubsystem jetson{drivers, &gimbal, &odo};
 
+    static constexpr commands::SawtoothSpinConfig SAWTOOTH_SPIN{
+        .enabled = false,
+        .cycleTimeMs = 2000,
+        .minSpeedRadS = 4.5f,
+        .maxSpeedRadS = 9.0f,
+    };
+    static_assert(SAWTOOTH_SPIN.cycleTimeMs > 0 &&
+                  SAWTOOTH_SPIN.minSpeedRadS >= 0.0f &&
+                  SAWTOOTH_SPIN.minSpeedRadS <= SAWTOOTH_SPIN.maxSpeedRadS &&
+                  SAWTOOTH_SPIN.maxSpeedRadS <= -SPIN_VELOCITY);
+
     // commands
     commands::MappingCommand mappingCommand{drivers, &drivetrain, &gimbal, &flywheel, &indexer, &odo};
 
@@ -179,10 +201,10 @@ public:
     // commands::MouseMoveCommand lookMouse{drivers, &gimbal};
     commands::AutoAimAndFireCommand lookMouse{drivers, &gimbal, &indexer, &flywheel, &jetson, &odo, &autoDrive, true};
     commands::GimbalStopCommand stopGimbal{drivers, &gimbal};
-    commands::AutoDriveCommand autoDrive{drivers, &drivetrain, &gimbal, &jetson, &odo};
+    commands::AutoDriveCommand autoDrive{drivers, &drivetrain, &gimbal, &jetson, &odo, SAWTOOTH_SPIN};
     commands::AutoAimAndFireCommand autoFire{drivers, &gimbal, &indexer, &flywheel, &jetson, &odo, &autoDrive, false};
 
-    commands::SentryDrawCommand draw{drivers, &ui, &gimbal, &flywheel, &indexer, &drivetrain, &lookMouse};
+    commands::SentryDrawCommand draw{drivers, &ui, &gimbal, &flywheel, &indexer, &drivetrain, &autoFire, &lookMouse};
 
     commands::ShooterStartCommand shooterStart{drivers, &flywheel};
     commands::ShooterStopCommand shooterStop{drivers, &flywheel};
@@ -202,8 +224,12 @@ public:
     commands::DrivetrainDriveCommand peekLeft{drivers, &drivetrain, &gimbal, commands::DriveMode::PEEK_LEFT, commands::ControlMode::KEYBOARD};
     commands::DrivetrainDriveCommand drivetrainFollowKeyboard{drivers, &drivetrain, &gimbal, commands::DriveMode::FOLLOW_TURRET, commands::ControlMode::KEYBOARD};
     commands::DrivetrainDriveCommand drivetrainFollowJoystick{drivers, &drivetrain, &gimbal, commands::DriveMode::FOLLOW_TURRET, commands::ControlMode::CONTROLLER};
-    commands::DrivetrainDriveCommand beybladeJoystick{drivers, &drivetrain, &gimbal, commands::DriveMode::BEYBLADE, commands::ControlMode::CONTROLLER};
-    commands::DrivetrainDriveCommand beybladeKeyboard{drivers, &drivetrain, &gimbal, commands::DriveMode::BEYBLADE, commands::ControlMode::KEYBOARD};
+    commands::DrivetrainDriveCommand beybladeJoystick{
+        drivers, &drivetrain, &gimbal, commands::DriveMode::BEYBLADE,
+        commands::ControlMode::CONTROLLER, SAWTOOTH_SPIN};
+    commands::DrivetrainDriveCommand beybladeKeyboard{
+        drivers, &drivetrain, &gimbal, commands::DriveMode::BEYBLADE,
+        commands::ControlMode::KEYBOARD, SAWTOOTH_SPIN};
     commands::DrivetrainDriveCommand noSpinDriveCommand{drivers, &drivetrain, &gimbal, commands::DriveMode::NO_SPIN, commands::ControlMode::CONTROLLER};
 
     commands::DrivetrainStopCommand stopDriveCommand{drivers, &drivetrain};
