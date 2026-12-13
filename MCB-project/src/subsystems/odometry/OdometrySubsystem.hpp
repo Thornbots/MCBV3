@@ -35,9 +35,6 @@ private:  // Private Variables
     float offsetY = 0.0f;
 
 
-    // team from the referee, which picks the start; red until it says blue
-    bool isBlue = false;
-
     
     bool navigationLocalized = false;
     Vector2d aimPosition{0.0f, 0.0f};
