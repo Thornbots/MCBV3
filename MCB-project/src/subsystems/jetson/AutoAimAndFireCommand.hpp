@@ -106,7 +106,8 @@ private:
     static constexpr uint32_t HIT_TURN_DURATION = 500;  // ms to face a hit before resuming patrol
 
     // ---- target state planning (README "MCBV3 aiming") ----
-    static aim::AimTuning makeTuning();
+    static aim::AimTuning makeTuning(float muzzleMps);
+    static constexpr float MUZZLE_RETUNE_MPS = 0.1f;  // replan only for a real speed change
     aim::AimControl planner;
 #ifdef MCB_AIM_TIMING
     int timingPanel = -1;

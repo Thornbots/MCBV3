@@ -63,6 +63,7 @@ class AimPlanner {
 public:
     explicit AimPlanner(const AimTuning& tuning = {}) : t(tuning) {}
     const AimTuning& tuning() const { return t; }
+    void set_tuning(const AimTuning& tuning) { t = tuning; }
     void reset();
     void observe(uint32_t now_ms, const TargetInput& in);
     Plan plan(uint32_t now_ms, const TargetInput& in, const Vec3& pivot_now, const Vec3& shooter_vel);
@@ -86,6 +87,8 @@ public:
     State state() const { return state_; }
     bool replanned() const { return replanned_; }
     const AimTuning& tuning() const { return planner_.tuning(); }
+    // Replaces the tuning (e.g. a new measured muzzle speed); the next tick replans.
+    void set_tuning(const AimTuning& tuning) { planner_.set_tuning(tuning); dirty_ = true; }
 
 private:
     TargetInput aged(uint32_t now_ms) const;

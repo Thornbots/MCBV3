@@ -7,7 +7,7 @@ namespace commands
 void ShooterStartCommand::initialize() {  }
 void ShooterStartCommand::execute()
 {
-    flywheel->setTargetVelocity(FLYWHEEL_MOTOR_MAX_RPM);
+    flywheel->setShotVelocity();
 }
 
 void ShooterStartCommand::end(bool) {}
