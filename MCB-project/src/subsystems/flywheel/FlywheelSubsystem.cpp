@@ -1,4 +1,5 @@
 #include "FlywheelSubsystem.hpp"
+#include <cmath>
 
 namespace subsystems {
     FlywheelSubsystem::FlywheelSubsystem(src::Drivers* drivers, tap::motor::DjiMotor* flywheel1, tap::motor::DjiMotor* flywheel2) 
@@ -40,6 +41,10 @@ namespace subsystems {
      * refreshes flywheel output
      */
     void FlywheelSubsystem::refresh() {
+        if (drivers->refSerial.getRefSerialReceivingData()) {
+            const auto& turret = drivers->refSerial.getRobotData().turret;
+            muzzleTrim.observe(turret.lastReceivedLaunchingInfoTimestamp, turret.bulletSpeed);
+        }
         motorFlywheel1->setDesiredOutput(flyWheel1Voltage);
         motorFlywheel2->setDesiredOutput(flyWheel2Voltage);
     }
@@ -51,6 +56,12 @@ namespace subsystems {
         flyWheel1Voltage = 0;
         flyWheel2Voltage = 0;
     }
+
+    int FlywheelSubsystem::getShotRpm() const {
+        return static_cast<int>(std::lround(FLYWHEEL_MOTOR_MAX_RPM * muzzleTrim.scale()));
+    }
+
+    void FlywheelSubsystem::setShotVelocity() { setTargetVelocity(getShotRpm()); }
 
     float FlywheelSubsystem::getShootingVelocity() {
         return targetMotorRPM * 2 * (FLYWHEEL_RADIUS_MM / 1000.0f) * PI / 60.0f;

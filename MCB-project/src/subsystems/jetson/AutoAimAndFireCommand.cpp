@@ -19,7 +19,7 @@ AutoAimAndFireCommand::AutoAimAndFireCommand(src::Drivers* drivers, GimbalSubsys
         odo(odo), //can be nullptr for robots without odometry subsystem
         adc(adc), //can be nullptr for non-sentries
         isManualControl(isManualControl),
-        planner(makeTuning())
+        planner(makeTuning(initialShotVelocity))
 {
     addSubsystemRequirement(gimbal);
     if(!isManualControl) {
@@ -29,11 +29,11 @@ AutoAimAndFireCommand::AutoAimAndFireCommand(src::Drivers* drivers, GimbalSubsys
     cvTargetValidTimeout.stop();
 }
 
-aim::AimTuning AutoAimAndFireCommand::makeTuning() {
+aim::AimTuning AutoAimAndFireCommand::makeTuning(float muzzleMps) {
     aim::AimTuning t;
     t.firmware_latency_s = FIRING_LATENCY_TIME * 0.001f;
-    t.v_muzzle_mps = initialShotVelocity;
-    t.ballistics = Projections::ballisticModel(initialShotVelocity);
+    t.v_muzzle_mps = muzzleMps;
+    t.ballistics = Projections::ballisticModel(muzzleMps);
 #if defined(SENTRY)
     t.jump_hold_m = AIM_JUMP_HOLD_M;
     t.jump_hold_s = AIM_JUMP_HOLD_S;
@@ -81,6 +81,11 @@ void AutoAimAndFireCommand::execute() {
     }
 
     const uint32_t nowMs = tap::arch::clock::getTimeMilliseconds();
+    // Aim with the referee-measured muzzle speed once shots have been seen (README.md#muzzle-speed-trim).
+    if (flywheel != nullptr) {
+        const float muzzleMps = flywheel->getPredictedMuzzleSpeed();
+        if (std::abs(muzzleMps - planner.tuning().v_muzzle_mps) > MUZZLE_RETUNE_MPS) planner.set_tuning(makeTuning(muzzleMps));
+    }
 
     // Idle look point: aimed at for its validity, never fired at.
     CvTarget newCvTarget{};
@@ -230,7 +235,7 @@ void AutoAimAndFireCommand::execute() {
             indexer->stopIndex();
         }
         if(allowGimbal) {
-            flywheel->setTargetVelocity(FLYWHEEL_MOTOR_MAX_RPM);
+            flywheel->setShotVelocity();
         } else {
             gimbal->stopMotors();
             if(adc!=nullptr && adc->getIsScheduled()) flywheel->setTargetVelocity(FLYWHEEL_MOTOR_MAX_RPM/4);
