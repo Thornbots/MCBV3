@@ -66,6 +66,9 @@ static constexpr float IMU_BARREL_FORWARD[3] = {1.0f, 0.0f, 0.0f};
 static constexpr float PITCH_UP_SIGN = -1.0f;
 // High-pass time constant of the base tilt; longer tilts join the encoder frame.
 static constexpr float BASE_TILT_TAU_S = 2.0f;
+// Low-pass on the tilt chicken mode holds against: below the ~9 Hz shake, fast enough
+// for a braking dip. Not tuned on the robot; README.md#base-tilt has the trade-off.
+static constexpr float BASE_TILT_HOLD_HZ = 3.0f;
 // Chicken mode off: the gyro tilt fed back into the pitch loop shook the head at
 // ~9 Hz on the robot (2026-12-13, #162). Tilt stays in getAimPitch(); README.md#base-tilt.
 static constexpr bool PITCH_HOLDS_WORLD = false;
