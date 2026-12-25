@@ -233,7 +233,7 @@ pulses the buzzer for 100 ms every second using wrapping millisecond timers.
 
 `src/util/MappingMachine.hpp` owns state, handshake timers and counted pending
 echoes without hardware dependencies. UART dispatches PING directly at receive
-time, before the shared latest-message mailbox. `JetsonSubsystem::refresh()`
+time, before the [typed mailboxes](#uart-receive-mailboxes). `JetsonSubsystem::refresh()`
 services MMM pings before POSE/REF_SYS; the sentry control hook calls the same
 ping service while IMU calibration skips scheduler refreshes. The hook schedules
 `MappingCommand`, which persistently owns drive, gimbal, flywheels, indexer and
@@ -414,6 +414,17 @@ already initialized SysTick clock and `WFI` between interrupts. The former
 DWT busy wait spent the whole guard repeatedly reading a peripheral register
 in Renode. The following remote-disconnected guard and IMU calibration still
 execute normally; no simulator hook skips firmware initialization.
+
+### UART receive mailboxes
+
+`JetsonSubsystem::receiveMessage` keeps one latest-value mailbox each for
+NAV_GOAL, CV_TARGET and RELOCALIZE, so a frame replaces only an unconsumed
+frame of its own type. Wrong-size payloads are dropped without displacing a
+valid one. A NAV_GOAL unconsumed for more than 500 ms, or a CV_TARGET for more
+than 200 ms, is dropped, so a command scheduled later never acts on an old one.
+RELOCALIZE has no age limit: `refresh()` consumes it, and only IMU calibration,
+with the robot stopped, delays that. TARGET_STATE keeps its own
+[mailboxes](#controller-integration).
 
 ### Base tilt
 

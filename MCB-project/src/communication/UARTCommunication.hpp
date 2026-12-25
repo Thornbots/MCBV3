@@ -57,10 +57,12 @@ public:
     inline bool hasNewMessage() { return hasNewData; }
 
     using PingHandler = void (*)(void*, uint8_t, uint32_t);
-    using TargetHandler = void (*)(void*, const uint8_t*, uint16_t, uint32_t);
-    void setTargetHandler(void* context, TargetHandler handler) {
-        targetContext = context;
-        targetHandler = handler;
+    // (context, message type, payload, length, receipt ms); true if it owns the type.
+    // Types nobody owns fall through to the PING handler and the shared mailbox.
+    using MessageHandler = bool (*)(void*, uint16_t, const uint8_t*, uint16_t, uint32_t);
+    void setMessageHandler(void* context, MessageHandler handler) {
+        messageContext = context;
+        messageHandler = handler;
     }
     void setPingHandler(void* context, PingHandler handler) {
         pingContext = context;
@@ -78,8 +80,8 @@ public:
 private:
     void* pingContext = nullptr;
     PingHandler pingHandler = nullptr;
-    void* targetContext = nullptr;
-    TargetHandler targetHandler = nullptr;
+    void* messageContext = nullptr;
+    MessageHandler messageHandler = nullptr;
     uint32_t frameStartUs = 0;
     size_t lastFrameBytes = 0;
     bool hasNewData;

@@ -180,7 +180,44 @@ private:  // Private Variables
     TargetState targetMailbox{}, clearMailbox{};
     uint32_t targetReceivedMs = 0, clearReceivedMs = 0;
     bool targetPending = false, clearPending = false;
-    static void receiveTarget(void* context, const uint8_t* bytes, uint16_t length, uint32_t receivedMs);
+
+    // Latest unconsumed payload of one message type: a newer frame of the same type
+    // replaces it, other types never do. Wrong-size frames are dropped.
+    template<class T>
+    struct Mailbox {
+        T value{};
+        uint32_t receivedMs = 0;
+        bool pending = false;
+        void store(const uint8_t* bytes, uint16_t length, uint32_t nowMs) {
+            if (length != sizeof(T)) return;
+            std::memcpy(&value, bytes, sizeof(T));
+            receivedMs = nowMs;
+            pending = true;
+        }
+        bool take(T* output) {
+            if (!pending) return false;
+            pending = false;
+            *output = value;
+            return true;
+        }
+        // Also consumes a payload that is too old, without delivering it.
+        bool takeFresh(T* output, uint32_t nowMs, uint32_t maxAgeMs) {
+            if (pending && static_cast<uint32_t>(nowMs - receivedMs) > maxAgeMs) pending = false;
+            return take(output);
+        }
+    };
+    // Nothing overwrites an idle command's mailbox once its stream stops, so a command
+    // scheduled later must not act on what is left there.
+    static constexpr uint32_t NAV_GOAL_MAX_AGE_MS = 500;   // waypoint_nav repeats at 10 Hz
+    static constexpr uint32_t CV_TARGET_MAX_AGE_MS = 200;  // the idle point's validity
+    Mailbox<NavGoal> navGoalMailbox;
+    Mailbox<CvTarget> cvTargetMailbox;
+    Mailbox<Relocalize> relocalizeMailbox;
+#ifndef SENTRY
+    Mailbox<Ping> pingMailbox;
+#endif
+    static bool receiveMessage(void* context, uint16_t type, const uint8_t* bytes, uint16_t length, uint32_t receivedMs);
+    void receiveTarget(const uint8_t* bytes, uint16_t length, uint32_t receivedMs);
 
 
 public:  // Public Methods
@@ -216,19 +253,6 @@ public:  // Public Methods
 
 private:  // Private Methods
     void serviceDebug();
-
-    // Fill the data of the message with the most recently received message. Returns true if the message was updated, false if not.
-    template<class msg_type>
-    inline bool getMsg(msg_type* output){
-        if(!drivers->uart.hasNewMessage())
-            return false;
-        const UARTCommunication::uartMsg msg = drivers->uart.getLastMsg();
-        if (msg.messageType != StructToMessageType<msg_type>::value || msg.dataLength != sizeof(msg_type))
-            return false;
-        memcpy(output, (uint8_t*) msg.data, msg.dataLength);
-        drivers->uart.clearNewDataFlag();
-        return true;
-    }
 
     template<class msg_type> 
     inline bool sendMsg(msg_type* msg){
