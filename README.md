@@ -443,8 +443,13 @@ encoder-frame target. Infantry and hero set it. The sentry does not: on the
 robot, the gyro tilt fed into its feed-forward-only pitch loop shook the head at
 about 9 Hz (2026-12-13), so its loop holds the joint and the tilt only reaches
 `getAimPitch()`, POSE and the fire gate. Turning it back on needs verified IMU
-axes and a band-limited tilt
-([#162](https://github.com/Thornbots/MCBV3/issues/162)).
+axes and robot proof ([#162](https://github.com/Thornbots/MCBV3/issues/162)).
+
+If it is turned on, the sentry holds against the tilt after a one-pole low-pass
+at `BASE_TILT_HOLD_HZ` (3 Hz), and its rate feed-forward is that filtered
+tilt's rate. By calculation, not robot data, this passes 0.32 of a 9 Hz shake
+and lags a smooth 4° dip over 0.3 s by up to about 1°; 5 Hz passes 0.49 and lags
+0.6°. POSE and the fire gate keep the unfiltered tilt, so they see that lag.
 `test/GimbalChickenModeTest.cpp` covers the sentry paths. The hosted fixture
 feeds gyro x/y from sim's yaw-link IMU. The robot board's IMU axes are not
 verified ([ROBOT_TESTS](../../docs/ROBOT_TESTS.md#consolidated-hardware-checks)).

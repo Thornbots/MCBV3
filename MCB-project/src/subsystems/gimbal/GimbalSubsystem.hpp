@@ -37,8 +37,9 @@ private:  // Private Variables
     float SetPitchOffsettoEXACTLYthisNumberWhenTheHeadisHeldFlat = 0.0;
     float driveTrainAngularVelocity, yawAngularVelocity, yawAngleRelativeWorld = 0.0;
     float gimbalPitchAngleRelativeWorld = 0, gimbalPitchAngularVelocity = 0;
+    float holdTilt = 0, holdTiltRate = 0;  // what chicken mode subtracts; band-limited on the sentry
 #if defined(SENTRY)
-    BaseTilt baseTilt{IMU_BARREL_FORWARD, PITCH_UP_SIGN, BASE_TILT_TAU_S};
+    BaseTilt baseTilt{IMU_BARREL_FORWARD, PITCH_UP_SIGN, BASE_TILT_TAU_S, BASE_TILT_HOLD_HZ};
 #endif
     float yawEncoderCache = 0;
     float driveTrainEncoder = 0.0;
