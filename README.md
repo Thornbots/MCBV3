@@ -385,6 +385,22 @@ Frame conventions and payload semantics are owned by the workspace's
 Deploy matching firmware and Jetson packages together: unchanged payload
 sizes cannot detect a frame-semantic mismatch.
 
+### Muzzle speed trim
+
+The referee reports each shot's speed (`refSerial` turret `bulletSpeed`, stamped
+by `lastReceivedLaunchingInfoTimestamp`). `MuzzleSpeedTrim`
+(`src/util/MuzzleSpeedTrim.hpp`) divides each new shot's speed by the RPM scale
+it was fired at, keeps an EMA of that (`MUZZLE_TRIM_ALPHA`), and sets the scale
+so the next shot leaves at `initialShotVelocity`. The scale is clamped to
+`MUZZLE_TRIM_MIN_SCALE`–`MUZZLE_TRIM_MAX_SCALE` (0.70–1.05), so it can lower the
+RPM freely but raise it only 5% above `FLYWHEEL_MOTOR_MAX_RPM`; shots outside
+0.5–1.6 × the target are ignored. `FlywheelSubsystem::setShotVelocity()` applies
+the scale wherever the launcher spins up to shoot, and `AutoAimAndFireCommand`
+gives the planner the predicted speed once it moves more than 0.1 m/s. Until the
+first measured shot, everything uses `initialShotVelocity`, so set
+`FLYWHEEL_MOTOR_MAX_RPM` to give about that speed: the first shot is not
+trimmed, and the ARCC limit is 25 m/s. The trim restarts at each boot.
+
 ### Sentry sawtooth spin
 
 Set `SAWTOOTH_SPIN` in
