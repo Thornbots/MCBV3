@@ -4,6 +4,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <memory>
+#include <tuple>
 #include <limits>
 #include <vector>
 #include "hosted/clock.hpp"
@@ -416,4 +417,98 @@ TEST_F(DebugTelemetryTest, TargetMailboxSurvivesIdleTrafficAndDeliversClearBefor
     EXPECT_EQ(receipt,11U);
     EXPECT_FALSE(control->jetson.getTargetState(&got,&receipt));
     EXPECT_TRUE(control->jetson.getCvTarget(&idle));
+}
+
+// Issue #172: RELOCALIZE, NAV_GOAL and CV_TARGET arriving before one refresh.
+TEST_F(DebugTelemetryTest, MessageTypesDoNotOverwriteEachOtherInEitherOrder) {
+    using namespace subsystems;
+    for (bool fixFirst : {true, false}) {
+        SCOPED_TRACE(fixFirst);
+        reset(1000);
+        const Relocalize fix{1.5f, -2.0f};
+        const NavGoal goal{4.0f, 3.0f};
+        CvTarget look{};
+        look.x = 7.0f;
+        if (fixFirst) receive(RELOCALIZE, fix);
+        receive(NAV_GOAL, goal);
+        receive(CV_TARGET, look);
+        if (!fixFirst) receive(RELOCALIZE, fix);
+
+        control->jetson.refresh();
+        EXPECT_TRUE(control->odo.isNavigationLocalized());
+        EXPECT_FLOAT_EQ(control->odo.getX(), fix.x);
+        EXPECT_FLOAT_EQ(control->odo.getY(), fix.y);
+        const auto bytes = output();
+        ASSERT_EQ(bytes.size(), 10U);  // the RELOCALIZE acknowledgement, PING 7
+        EXPECT_EQ(bytes[5], PING);
+        EXPECT_EQ(bytes[7], 7);
+
+        Vector2d position, velocity;
+        ASSERT_TRUE(control->jetson.updateROS(&position, &velocity, nullptr));
+        EXPECT_FLOAT_EQ(position.getX(), goal.x);
+        EXPECT_FLOAT_EQ(position.getY(), goal.y);
+        CvTarget got{};
+        ASSERT_TRUE(control->jetson.getCvTarget(&got));
+        EXPECT_FLOAT_EQ(got.x, look.x);
+        EXPECT_FALSE(control->jetson.updateROS(&position, &velocity, nullptr));
+        EXPECT_FALSE(control->jetson.getCvTarget(&got));
+    }
+}
+
+// One contiguous write, so the parser frames every message itself.
+TEST_F(DebugTelemetryTest, BurstThroughParserKeepsTheLatestOfEachType) {
+    using namespace subsystems;
+    reset(1000);
+    std::vector<uint8_t> burst;
+    const auto append = [&](uint16_t type, const auto& value, uint16_t length) {
+        communication::UARTCommunication::outgoingDataFrame frame(
+            length, type, reinterpret_cast<const uint8_t*>(&value));
+        const auto* bytes = reinterpret_cast<const uint8_t*>(&frame);
+        burst.insert(burst.end(), bytes, bytes + length + 9);
+    };
+    for (int i = 1; i <= 5; ++i) {
+        const float n = static_cast<float>(i);
+        CvTarget look{};
+        look.x = n;
+        append(RELOCALIZE, Relocalize{n, -n}, sizeof(Relocalize));
+        append(CV_TARGET, look, sizeof(look));
+        append(NAV_GOAL, NavGoal{10 + n, 20 + n}, sizeof(NavGoal));
+        append(CV_TARGET, look, sizeof(look));
+    }
+    append(RELOCALIZE, Relocalize{99, 99}, 4);  // wrong size: must not displace the valid fix
+    ASSERT_EQ(write(sockets[1], burst.data(), burst.size()), static_cast<ssize_t>(burst.size()));
+    for (int i = 0; i < 200; ++i) drivers->uart.updateSerial();
+
+    control->jetson.refresh();
+    EXPECT_FLOAT_EQ(control->odo.getX(), 5);
+    EXPECT_FLOAT_EQ(control->odo.getY(), -5);
+    const auto bytes = output();
+    ASSERT_EQ(bytes.size(), 10U);  // latest value applied once, one acknowledgement
+    EXPECT_EQ(bytes[7], 7);
+    Vector2d position, velocity;
+    ASSERT_TRUE(control->jetson.updateROS(&position, &velocity, nullptr));
+    EXPECT_FLOAT_EQ(position.getX(), 15);
+    EXPECT_FLOAT_EQ(position.getY(), 25);
+    CvTarget got{};
+    ASSERT_TRUE(control->jetson.getCvTarget(&got));
+    EXPECT_FLOAT_EQ(got.x, 5);
+}
+
+TEST_F(DebugTelemetryTest, StaleGoalAndLookPointAreDroppedNotDelivered) {
+    using namespace subsystems;
+    constexpr uint32_t start = 0xFFFFFFF0U;  // ages span the clock rollover
+    Vector2d position, velocity;
+    CvTarget got{};
+    for (const auto& [age, goalFresh, lookFresh] :
+         {std::tuple{200U, true, true}, std::tuple{201U, true, false},
+          std::tuple{500U, true, false}, std::tuple{501U, false, false}}) {
+        SCOPED_TRACE(age);
+        reset(start);
+        ASSERT_TRUE(control->odo.relocalizeTo(0, 0));
+        receive(NAV_GOAL, NavGoal{4, 3});
+        receive(CV_TARGET, CvTarget{});
+        hosted::timeMs = start + age;
+        EXPECT_EQ(control->jetson.updateROS(&position, &velocity, nullptr), goalFresh);
+        EXPECT_EQ(control->jetson.getCvTarget(&got), lookFresh);
+    }
 }

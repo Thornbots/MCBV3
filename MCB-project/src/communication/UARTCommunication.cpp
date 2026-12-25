@@ -36,8 +36,9 @@ UARTCommunication::outgoingDataFrame::outgoingDataFrame(uint16_t len, uint16_t m
 
 void UARTCommunication::messageReceiveCallback(const ReceivedSerialMessage& completeMessage) {
     if (completeMessage.header.dataLength == 0 || completeMessage.header.dataLength > SERIAL_RX_BUFF_SIZE) return;
-    if (completeMessage.messageType == 7 && targetHandler != nullptr) {
-        targetHandler(targetContext, completeMessage.data, completeMessage.header.dataLength, getCurrentTime());
+    if (messageHandler != nullptr &&
+        messageHandler(messageContext, completeMessage.messageType, completeMessage.data,
+                       completeMessage.header.dataLength, getCurrentTime())) {
         lastReceivedTime = getCurrentTime();
         return;
     }

@@ -6,23 +6,36 @@
 namespace subsystems {
 
 JetsonSubsystem::JetsonSubsystem(src::Drivers* drivers, GimbalSubsystem* gimbal, OdometrySubsystem* odo) : tap::control::Subsystem(drivers), drivers(drivers), gimbal(gimbal), odo(odo) {
-    drivers->uart.setTargetHandler(this, receiveTarget);
+    drivers->uart.setMessageHandler(this, receiveMessage);
 }
 
-void JetsonSubsystem::receiveTarget(void* context, const uint8_t* bytes, uint16_t length, uint32_t receivedMs) {
-    if (length != sizeof(TargetState)) return;
+bool JetsonSubsystem::receiveMessage(void* context, uint16_t type, const uint8_t* bytes, uint16_t length, uint32_t receivedMs) {
     auto& self = *static_cast<JetsonSubsystem*>(context);
+    switch (type) {
+        case NAV_GOAL: self.navGoalMailbox.store(bytes, length, receivedMs); return true;
+        case CV_TARGET: self.cvTargetMailbox.store(bytes, length, receivedMs); return true;
+        case RELOCALIZE: self.relocalizeMailbox.store(bytes, length, receivedMs); return true;
+        case TARGET_STATE: self.receiveTarget(bytes, length, receivedMs); return true;
+#ifndef SENTRY
+        case PING: self.pingMailbox.store(bytes, length, receivedMs); return true;
+#endif
+        default: return false;
+    }
+}
+
+void JetsonSubsystem::receiveTarget(const uint8_t* bytes, uint16_t length, uint32_t receivedMs) {
+    if (length != sizeof(TargetState)) return;
     TargetState in{};
     std::memcpy(&in, bytes, sizeof(in));
     if (in.flags & TARGET_STATE_FLAG_CLEAR) {
-        self.clearMailbox = in;
-        self.clearReceivedMs = receivedMs;
-        self.clearPending = true;
-        self.targetPending = false;
+        clearMailbox = in;
+        clearReceivedMs = receivedMs;
+        clearPending = true;
+        targetPending = false;
     } else if (in.flags & TARGET_STATE_FLAG_VALID) {
-        self.targetMailbox = in;
-        self.targetReceivedMs = receivedMs;
-        self.targetPending = true;
+        targetMailbox = in;
+        targetReceivedMs = receivedMs;
+        targetPending = true;
     }
 }
 
@@ -78,7 +91,7 @@ void JetsonSubsystem::refresh() {
     if (drivers->mapping.hasPendingPing()) return;
 #else
     Ping ping{};
-    if (getMsg(&ping)) sendMsg(&ping);
+    if (pingMailbox.take(&ping)) sendMsg(&ping);
 #endif
 
     if (relocalizeAckPending) {
@@ -160,7 +173,7 @@ void JetsonSubsystem::refresh() {
 
 void JetsonSubsystem::checkApplyRelocalize() {
     Relocalize relocalize_msg;
-    if (getMsg(&relocalize_msg) && odo->relocalizeTo(relocalize_msg.x, relocalize_msg.y)) {
+    if (relocalizeMailbox.take(&relocalize_msg) && odo->relocalizeTo(relocalize_msg.x, relocalize_msg.y)) {
         relocalizeAckPending = true;
         relocalizeAckMs = tap::arch::clock::getTimeMilliseconds();
     }
@@ -169,7 +182,7 @@ void JetsonSubsystem::checkApplyRelocalize() {
 // TODO: ros-driven navigation is going likely going to change a lot
 bool JetsonSubsystem::updateROS(Vector2d* targetPosition, Vector2d* targetVelocity, Vector2d*) {
     NavGoal navGoal;
-    if (!getMsg(&navGoal)) return false;
+    if (!navGoalMailbox.takeFresh(&navGoal, tap::arch::clock::getTimeMilliseconds(), NAV_GOAL_MAX_AGE_MS)) return false;
     if (odo == nullptr || !odo->isNavigationLocalized()) return false;
     *targetPosition = Vector2d(navGoal.x, navGoal.y);
     *targetVelocity = Vector2d(0, 0);
@@ -179,7 +192,7 @@ bool JetsonSubsystem::updateROS(Vector2d* targetPosition, Vector2d* targetVeloci
 
 // Updates the contents of cvTarget and returns true if there was a new message, false if there wasn't a new message.
 bool JetsonSubsystem::getCvTarget(CvTarget* cvTarget) {
-    return getMsg(cvTarget);
+    return cvTargetMailbox.takeFresh(cvTarget, tap::arch::clock::getTimeMilliseconds(), CV_TARGET_MAX_AGE_MS);
 }
 bool JetsonSubsystem::getTargetState(TargetState* targetState, uint32_t* receivedMs) {
     if (!clearPending && !targetPending) return false;

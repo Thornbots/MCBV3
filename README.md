@@ -233,7 +233,7 @@ pulses the buzzer for 100 ms every second using wrapping millisecond timers.
 
 `src/util/MappingMachine.hpp` owns state, handshake timers and counted pending
 echoes without hardware dependencies. UART dispatches PING directly at receive
-time, before the shared latest-message mailbox. `JetsonSubsystem::refresh()`
+time, before the [typed mailboxes](#uart-receive-mailboxes). `JetsonSubsystem::refresh()`
 services MMM pings before POSE/REF_SYS; the sentry control hook calls the same
 ping service while IMU calibration skips scheduler refreshes. The hook schedules
 `MappingCommand`, which persistently owns drive, gimbal, flywheels, indexer and
@@ -385,6 +385,22 @@ Frame conventions and payload semantics are owned by the workspace's
 Deploy matching firmware and Jetson packages together: unchanged payload
 sizes cannot detect a frame-semantic mismatch.
 
+### Muzzle speed trim
+
+The referee reports each shot's speed (`refSerial` turret `bulletSpeed`, stamped
+by `lastReceivedLaunchingInfoTimestamp`). `MuzzleSpeedTrim`
+(`src/util/MuzzleSpeedTrim.hpp`) divides each new shot's speed by the RPM scale
+it was fired at, keeps an EMA of that (`MUZZLE_TRIM_ALPHA`), and sets the scale
+so the next shot leaves at `initialShotVelocity`. The scale is clamped to
+`MUZZLE_TRIM_MIN_SCALE`–`MUZZLE_TRIM_MAX_SCALE` (0.70–1.05), so it can lower the
+RPM freely but raise it only 5% above `FLYWHEEL_MOTOR_MAX_RPM`; shots outside
+0.5–1.6 × the target are ignored. `FlywheelSubsystem::setShotVelocity()` applies
+the scale wherever the launcher spins up to shoot, and `AutoAimAndFireCommand`
+gives the planner the predicted speed once it moves more than 0.1 m/s. Until the
+first measured shot, everything uses `initialShotVelocity`, so set
+`FLYWHEEL_MOTOR_MAX_RPM` to give about that speed: the first shot is not
+trimmed, and the ARCC limit is 25 m/s. The trim restarts at each boot.
+
 ### Sentry sawtooth spin
 
 Set `SAWTOOTH_SPIN` in
@@ -414,6 +430,17 @@ already initialized SysTick clock and `WFI` between interrupts. The former
 DWT busy wait spent the whole guard repeatedly reading a peripheral register
 in Renode. The following remote-disconnected guard and IMU calibration still
 execute normally; no simulator hook skips firmware initialization.
+
+### UART receive mailboxes
+
+`JetsonSubsystem::receiveMessage` keeps one latest-value mailbox each for
+NAV_GOAL, CV_TARGET and RELOCALIZE, so a frame replaces only an unconsumed
+frame of its own type. Wrong-size payloads are dropped without displacing a
+valid one. A NAV_GOAL unconsumed for more than 500 ms, or a CV_TARGET for more
+than 200 ms, is dropped, so a command scheduled later never acts on an old one.
+RELOCALIZE has no age limit: `refresh()` consumes it, and only IMU calibration,
+with the robot stopped, delays that. TARGET_STATE keeps its own
+[mailboxes](#controller-integration).
 
 ### Base tilt
 
