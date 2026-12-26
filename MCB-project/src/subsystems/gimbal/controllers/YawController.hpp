@@ -8,6 +8,8 @@ namespace subsystems {
 struct YawTuning {
     float kp = ::KP, kpv = ::KPV, kiv = ::KIV;
     float j = ::J;
+    float ivMax = ::IV_LIMIT;
+    float twistDamping = ::TWIST_DAMPING, twistHz = ::TWIST_HZ, twistMax = ::TWIST_MAX;
 };
 
 class YawController {
@@ -25,6 +27,7 @@ public:
         pastTargetVelocity = 0;
         pastOutput = 0;
         pastTorque = 0;
+        twistStarted = false;
         for (int i = 0; i < Q_SIZE; i++) {
             torqueHistory[i] = 0;
         }
@@ -40,8 +43,12 @@ private:
     float pastTargetVelocity = 0;
     float pastOutput = 0;
     float pastTorque = 0;
+    float slowDrivetrain = 0;
+    bool twistStarted = false;
     int signum(float num) { return (num > 0) ? 1 : ((num < 0) ? -1 : 0); }
 
+    // How much faster the head turns than its motor, from the gears' play and give.
+    float twistRate(float drivetrainVelocity, float deltaT);
     float decelProfile(float poserror, float thetadot, float thetadotinput, float drivetrainVelocity);
 
 public:

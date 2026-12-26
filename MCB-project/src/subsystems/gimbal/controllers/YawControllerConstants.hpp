@@ -44,7 +44,7 @@ constexpr float KT = 0.4414;                                       // N-m/A
 constexpr float RA = 0.5592;                                       // ohm
 constexpr float RATIO = 54/27.0f;                                         // unitless
                                                                    // Position controller  constexprants
-constexpr float KP = 13;                                            // 10.5;  // sec^-1
+constexpr float KP = 11;                                            // sec^-1
 constexpr float THETA_DOT_BREAK = 10;                              // rad/s
 constexpr float A_DECEL = 0.4 * VOLT_MAX * KT * RATIO / (J * RA);  // experimental per Alex_Y
 
@@ -57,8 +57,12 @@ constexpr float KDT_REV = -0.2;  // unitless
 
 // Velocity feedback
 constexpr float KPV = 1.8;                       // A-s/rad
-constexpr float KIV = 0.02;                      // A/rad
-constexpr float IV_MAX = 0.1 / KIV;              // units TBD
+constexpr float KIV = 5;                         // A/rad; frees the head from friction
+constexpr float IV_MAX = 1 / KIV;                // rad, so at most 1 A
+// Motor-side damping against the shake in the gear play; tuned in README.md#control-sim.
+constexpr float TWIST_DAMPING = 0.5;             // share of the velocity feedback
+constexpr float TWIST_HZ = 1;                    // above this it is twist, below it chassis spin
+constexpr float TWIST_MAX = 1;                   // rad/s, bounds the kick from a spin reset
 constexpr float INT_THRESH = VOLT_MAX * 0.85;  // V
 constexpr float TAKEBACK = 0.1;               // unitless
 constexpr float CURRENT_MAX = 20;  // A
@@ -125,6 +129,13 @@ constexpr float TAKEBACK = 0.01;               // unitless
 constexpr float CURRENT_MAX = 20;  // A
 constexpr float VELO_MAX = VOLT_MAX / (KB * RATIO);  // rad/s
 
+#endif
+
+#if defined(SENTRY)
+constexpr float IV_LIMIT = IV_MAX;
+#else
+constexpr float IV_LIMIT = 1e9;  // the other robots never enforced IV_MAX
+constexpr float TWIST_DAMPING = 0, TWIST_HZ = 1, TWIST_MAX = 0;
 #endif
 
 // calculated from existing  constexprants or robot independent (put after ifdef)

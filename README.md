@@ -378,6 +378,21 @@ stops at 3°, so more is possible. The limits run on 24 plants spread over that 
 ([`FittedPlants.hpp`](MCB-project/test/control/FittedPlants.hpp)), each with a full and a
 light hopper, and use the worst one. Measuring the play would narrow the set most.
 
+**The yaw tuning.** The gyro sits on the head, past the gear play, so with gyro feedback
+alone the motor crosses the play undamped and the head shakes at 7–11 Hz. The sentry
+feeds back half of the motor's own rate above 1 Hz (`TWIST_DAMPING`, `TWIST_HZ`);
+slower motor motion is chassis spin. A sawtooth spin reset still leaks through, so
+`TWIST_MAX` caps it. Without the shake, friction can park the head off target, which the
+higher `KIV` corrects. Worst case over the 24 plants:
+
+| Yaw | Before (KP 13, KIV 0.02) | Now (KP 11, KIV 5, twist damping) |
+| --- | --- | --- |
+| Shake, patrol / after a 90° slew | 0.95° / 0.95° | 0.25° / 0.08° |
+| Gain / phase margin | 1.0 dB / 5° | 9.4 dB / 37° |
+| Tracking error, 0.3 rad at 0.8 Hz | 1.81° RMS | 1.53° RMS |
+| Error at a sawtooth spin reset | 2.8° | 3.2° |
+| Parked error after a step | 0.7° | 0.9° |
+
 Masses, centres of mass and inertias from CAD are in
 [`SentryParameters.hpp`](MCB-project/test/control/SentryParameters.hpp), so a better
 export replaces that one file. The current one is low resolution: it only sets the

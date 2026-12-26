@@ -77,26 +77,30 @@ TEST(ControlSimPlant, FittedPlantsReproduceTheRobot) {
     }
 }
 
-// Today's yaw loop still shakes (#164); these limits only stop it from getting worse.
 bool yawMeetsLimits(const Worst& w) {
-    return w.shake < 1.1 && w.kick < 1.1 && w.tracking < 1.9 && w.parked < 0.8 && w.spin < 3.1 && w.gainDb > 0.8;
+    return w.shake < 0.35 && w.kick < 0.2 && w.tracking < 1.7 && w.parked < 1.1 && w.spin < 3.4 &&
+           w.phaseDeg > 32 && w.gainDb > 8;
 }
 TEST(ControlSimLimits, ShippedYawLoop) {
     const Worst w = worstYaw(LoopConfig{});
     print("yaw", w);
     EXPECT_TRUE(yawMeetsLimits(w));
 }
-// The gains that shook on the robot on 2026-12-13 must fail, or the limits mean nothing.
+// Gains that shook on the robot must fail, or the limits mean nothing: the 2026-12-13
+// ones shook badly (#164), and lowering KPV to 1.8 calmed that without curing it.
 TEST(ControlSimLimits, YawLimitsRejectTheGainsThatShook) {
-    const Worst w = worstYaw(shaky2026());
-    print("yaw, 2026-12-13 gains", w);
-    EXPECT_FALSE(yawMeetsLimits(w));
-    EXPECT_GT(w.shake, 1.1);
-    EXPECT_LT(w.gainDb, 0.8);
+    for (const auto& [name, c] : {std::pair{"yaw, 2026-12-13 gains", shaky2026()},
+                                  std::pair{"yaw, KPV 1.8 without twist damping", nightly2026()}}) {
+        const Worst w = worstYaw(c);
+        print(name, w);
+        EXPECT_FALSE(yawMeetsLimits(w)) << name;
+        EXPECT_GT(w.shake, 0.7) << name;
+        EXPECT_LT(w.gainDb, 2) << name;
+    }
 }
 
 bool pitchMeetsLimits(const Worst& w) {
-    return w.shake < 0.6 && w.tracking < 1.7 && w.parked < 1.6 && w.phaseDeg > 4 && w.gainDb > 4;
+    return w.shake < 0.2 && w.tracking < 0.8 && w.parked < 1.6 && w.phaseDeg > 4 && w.gainDb > 4;
 }
 TEST(ControlSimLimits, ShippedPitchLoop) {
     const Worst w = worstPitch(LoopConfig{});
