@@ -371,8 +371,9 @@ to robots without odometry. Firmware owns no route or team start XY: the
 Jetson's [waypoint navigation](../../nav_pkg/README.md) sends NAV_GOALs in the
 field frame, and the right switch's up position schedules `AutoDriveCommand` to
 follow them. Translation requires a settled heading at the nearest field
-quarter turn, because the 0.84 m spin sweep is wider than the Starting Zone's
-0.745 m doorway. Spin starts only when the chassis slows within
+quarter turn: the 0.84 m spin sweep leaves only about 37 mm each side in the
+Starting Zone's doorway
+([0.915 m nominal](../../docs/rules/season2-geometry.md)). Spin starts only when the chassis slows within
 `SPIN_START_RADIUS` of the goal, inside the doorway waypoint tolerance.
 Translation waits for heading and yaw rate to settle after a spin, then holds
 the same heading tolerance with a wider yaw-rate band during travel. When
