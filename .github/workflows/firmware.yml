@@ -57,6 +57,10 @@ jobs:
         env:
           CXX: g++-14
         run: tools/test_cpp.sh --gtest_output=xml:build/unit-tests/results.xml
+      - name: Check gimbal stability and tracking limits in the control sim
+        env:
+          CXX: g++-14
+        run: tools/test_control_sim.sh --gtest_output=xml:build/unit-tests/control-sim-results.xml
       - name: Compile hosted firmware
         working-directory: MCB-project
         run: scons build-sim robot=sentry profile=release compiler-suffix=-14 -j2
