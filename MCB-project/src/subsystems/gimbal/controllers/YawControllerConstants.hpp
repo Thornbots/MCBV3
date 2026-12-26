@@ -1,3 +1,4 @@
+#pragma once
 constexpr float VOLT_MAX = 24;     // V
 constexpr float lat = .008;
 constexpr float DT = .001;

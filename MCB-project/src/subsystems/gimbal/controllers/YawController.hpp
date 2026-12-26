@@ -1,10 +1,19 @@
+#pragma once
 #include "YawControllerConstants.hpp"
 
 namespace subsystems {
+// Gains and model inertia; the defaults are the robot's constants. The control
+// sim passes others to compare tunings (README.md#control-sim). `::` because the
+// chassis constants reuse these names inside this namespace.
+struct YawTuning {
+    float kp = ::KP, kpv = ::KPV, kiv = ::KIV;
+    float j = ::J;
+};
+
 class YawController {
 public:
     float torqueHistory[Q_SIZE]{};
-    YawController();
+    explicit YawController(const YawTuning& tuning = {});
     //~YawController();
     void estimateState(float *theta, float *thetadot, float tLast, float drivetrainVelocity);
     float calculate(float currentPosition, float currentVelocity, float currentDrivetrainVelocity, float targetPosition, float inputVelocity, float deltaT);
@@ -24,6 +33,8 @@ public:
     float estimatedPosition = 0;
 
 private:
+    YawTuning gains;
+    float aDecel, ka;  // follow the model inertia
     // START getters and setters
     float buildup = 0;
     float pastTargetVelocity = 0;

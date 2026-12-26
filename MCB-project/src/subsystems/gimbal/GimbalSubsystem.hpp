@@ -32,7 +32,7 @@ private:  // Private Variables
     AngleSetpointRate absoluteYawRate;
     void applyYawSetpoint(float changeInTargetYaw, float targetPitch, float targetYawRate);
 
-    float pitchMotorVoltage, yawMotorVoltage;
+    float pitchMotorVoltage = 0, yawMotorVoltage = 0;
     float pitchAngle = 0.0;
     float SetPitchOffsettoEXACTLYthisNumberWhenTheHeadisHeldFlat = 0.0;
     float driveTrainAngularVelocity, yawAngularVelocity, yawAngleRelativeWorld = 0.0;

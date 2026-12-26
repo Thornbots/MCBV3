@@ -1,3 +1,6 @@
+#pragma once
+// Namespaced: YawControllerConstants.hpp uses the same names globally.
+namespace subsystems::pitch {
 constexpr float KB = 0.716;  // V-rad/s
 constexpr float RA = 8.705;  // ohm
 
@@ -82,3 +85,4 @@ constexpr float TAKEBACK = 0.01;                // unitless
 // calculated from existing constants or robot independent (put after ifdef)
 constexpr float VELO_MAX = VOLT_MAX / (KB * RATIO);  // rad/s
 constexpr float KV = KB * RATIO;                     // V-s/rad
+}  // namespace subsystems::pitch
