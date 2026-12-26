@@ -4,15 +4,15 @@
 #include "hosted/clock.hpp"
 #include "robots/RobotControl.hpp"
 
-// Base tilt on the sentry (README.md#base-tilt): aim pitch reports it, the pitch
-// loop holds the joint, and every setpoint path keeps prevTargetPitch in one frame.
+// Base tilt on the sentry (README.md#base-tilt): aim pitch reports it, the pitch loop holds
+// the barrel against it while PITCH_HOLDS_WORLD is on, and setpoint paths share one frame.
 namespace {
 constexpr float kTilt = 0.05f;  // rad, barrel nose-down (+ in the gimbal's down-positive sense)
 constexpr int kTiltMs = 50;
 // Aim offset from the current pitch, so the static-friction sign matches across cases.
 constexpr float kStep = 0.02f;
-// High-pass drift of the held tilt (tilt/tau = 0.025 rad/s) times KV, in output counts.
-constexpr int kDriftCounts = 100;
+// The held tilt fades at tilt/tau = 0.025 rad/s; times KV and the 30 Hz lag, in output counts.
+constexpr int kDriftCounts = 150;
 
 // One firmware instance; hosted sensors and clock are global, so use one rig at a time.
 struct Rig {
@@ -37,6 +37,12 @@ struct Rig {
         control.gimbal.refresh();
         ++hosted::timeMs;
     }
+    // A still base, with enough gyro noise that the reading is not taken for a dead gyro.
+    void settle() {
+        hosted::sensors.gyroX = hosted::sensors.gyroX > 0 ? -1e-3f : 1e-3f;
+        step();
+    }
+    // The motor is mounted inverted, so more output lifts the nose.
     int16_t pitchOutput() {
         step();  // refresh() hands the computed voltage to the motor
         return control.hardware.pitchMotor.getOutputDesired();
@@ -59,31 +65,35 @@ TEST(GimbalChickenModeTest, AimPitchIncludesBaseTilt) {
     EXPECT_NEAR(control.gimbal.getAimPitch() - level, kTilt, 0.003f);
 }
 
-// The sentry runs with PITCH_HOLDS_WORLD off: base tilt feeds the reported aim
-// pitch but not the pitch loop, which held it into a ~9 Hz shake on the robot.
-static_assert(!PITCH_HOLDS_WORLD, "sentry chicken mode is off until it is stable on the robot");
-
-// A joint (encoder-frame) move needs the same effort tilted or not.
-TEST(GimbalChickenModeTest, SentryPitchLoopIgnoresBaseTilt) {
+// Holding a world pitch on a tilted base needs the joint to move by the tilt, so asking for
+// the current world pitch plus kStep takes the same effort tilted or not. With chicken
+// mode off the joint is held instead, and the same is true of the encoder pitch.
+TEST(GimbalChickenModeTest, PitchLoopHoldsTheFrameItsSwitchSelects) {
     const int16_t levelOutput = levelStepOutput();
     Rig r;
     r.tiltBase(kTilt);
-    const float worldPitch = r.control.gimbal.getAimPitch();
-    r.control.gimbal.setAnglesWithRates(0, r.control.gimbal.getPitchEncoderValue() + kStep, 0, 0);
+    for (int i = 0; i < 30; ++i) r.settle();
+    auto& gimbal = r.control.gimbal;
+    const float world = gimbal.getAimPitch(), joint = gimbal.getPitchEncoderValue();
+    const float held = PITCH_HOLDS_WORLD ? world : joint, other = PITCH_HOLDS_WORLD ? joint : world;
+    gimbal.setAnglesWithRates(0, held + kStep, 0, 0);
     EXPECT_NEAR(r.pitchOutput(), levelOutput, kDriftCounts);
-    r.control.gimbal.setAngles(0, worldPitch + kStep);
-    EXPECT_GT(std::abs(r.pitchOutput() - levelOutput), 1000);  // the tilt is not taken out
+    gimbal.setAnglesWithRates(0, other + kStep, 0, 0);
+    EXPECT_GT(std::abs(r.pitchOutput() - levelOutput), 1000);
 }
 
-// A tilt rate is not fed forward: the planner's zero rate stays zero at the joint.
-TEST(GimbalChickenModeTest, SentryTiltRateDoesNotFeedPitchLoop) {
-    const int16_t levelOutput = levelStepOutput();
+// A nose-down tilt rate drives the joint nose-up only while chicken mode is on.
+TEST(GimbalChickenModeTest, TiltRateFeedsForwardOnlyInChickenMode) {
     Rig r;
     hosted::sensors.gyroY = kTilt / (kTiltMs * 0.001f);
-    for (int i = 0; i < 10; ++i) r.step();
-    EXPECT_GT(std::abs(r.control.gimbal.getAimPitchRate()), 0.5f);
-    r.control.gimbal.setAnglesWithRates(0, r.control.gimbal.getPitchEncoderValue() + kStep, 0, 0);
-    EXPECT_NEAR(r.pitchOutput(), levelOutput, kDriftCounts);
+    for (int i = 0; i < 40; ++i) r.step();
+    auto& gimbal = r.control.gimbal;
+    EXPECT_GT(gimbal.getAimPitchRate(), 0.5f);
+    const float held = PITCH_HOLDS_WORLD ? gimbal.getAimPitch() : gimbal.getPitchEncoderValue();
+    gimbal.setAnglesWithRates(0, held + kStep, 0, 0);
+    const int moving = r.pitchOutput();
+    if (PITCH_HOLDS_WORLD) EXPECT_GT(moving, levelStepOutput() + 1000);
+    else EXPECT_NEAR(moving, levelStepOutput(), kDriftCounts);
 }
 
 // The patrol/joystick path and the planner path keep prevTargetPitch in world pitch,
