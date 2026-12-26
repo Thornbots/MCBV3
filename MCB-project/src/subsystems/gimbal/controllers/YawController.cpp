@@ -12,6 +12,7 @@ YawController::YawController(const YawTuning& tuning)
     : gains(tuning), aDecel(A_DECEL * J / tuning.j), ka(tuning.j / (KT * RATIO)) {}
 
 float YawController::calculate(float currentPosition, float currentVelocity, float currentDrivetrainVelocity, float targetPosition, float inputVelocity, float deltaT) {
+    const float twist = twistRate(currentDrivetrainVelocity, deltaT);
     estimateYawPos(currentPosition, currentVelocity, currentDrivetrainVelocity); //move to gimbalsubsystem's refresh for jetson to have a yaw value when remote is off
     // float positionError = std::fmod(targetPosition - currentPosition + PI, 2 * PI) - PI;  // wrap to [-PI, PI]
     float positionError = targetPosition - currentPosition;  // wrap to [-PI, PI]
@@ -44,7 +45,9 @@ float YawController::calculate(float currentPosition, float currentVelocity, flo
     targetVelocity = std::clamp(targetVelocity, minVelocity, maxVelocity);
 
     // velocity controller
-    float velocityError = targetVelocity - currentVelocity;
+    // Feed back part of the motor's own rate: the gyro only sees the head, on the far side
+    // of the gear play, too late to damp the motor crossing it.
+    float velocityError = targetVelocity - currentVelocity + gains.twistDamping * twist;
     float targetRelativeVelocity = targetVelocity - currentDrivetrainVelocity;
     float targetAcceleration = (targetVelocity - pastTargetVelocity) / deltaT;
     pastTargetVelocity = targetVelocity;
@@ -56,6 +59,7 @@ float YawController::calculate(float currentPosition, float currentVelocity, flo
         buildup *= (1 - TAKEBACK);  // take back not quite half
          }
         buildup += velocityError * deltaT;  // integrate normally
+        buildup = std::clamp(buildup, -gains.ivMax, gains.ivMax);
     }   
     // calculation for setting target current aka velocity controller
     float targetCurrent = std::clamp(KVISC * targetRelativeVelocity + UK * signum(targetRelativeVelocity) + ka * targetAcceleration + gains.kpv * velocityError + gains.kiv * buildup, -20.0f, 20.0f);
@@ -68,6 +72,17 @@ float YawController::calculate(float currentPosition, float currentVelocity, flo
 #else
     return 0.8192f * targetCurrent;
 #endif
+}
+
+// The drivetrain velocity is gyro minus motor rate: chassis spin plus this. Spin changes
+// slowly, so high-pass it out, and clamp what a spin reset still leaks through.
+float YawController::twistRate(float drivetrainVelocity, float deltaT) {
+    if (!twistStarted) {
+        slowDrivetrain = drivetrainVelocity;
+        twistStarted = true;
+    }
+    slowDrivetrain += (drivetrainVelocity - slowDrivetrain) * std::min(1.0f, 2 * yawPi * gains.twistHz * deltaT);
+    return std::clamp(drivetrainVelocity - slowDrivetrain, -gains.twistMax, gains.twistMax);
 }
 
 void YawController::estimateYawPos(float& currentPosition, float& currentVelocity, float currentDrivetrainVelocity) {

@@ -47,3 +47,37 @@ TEST(YawSetpointRate, WrapAndTargetHandoffDoNotRequestTheLongTurn) {
     estimator.reset();
     EXPECT_EQ(estimator.update(2, .001f), 0);
 }
+
+#if defined(SENTRY)
+namespace {
+// Output after `ticks` holding still in the world with the chassis turning at `spin(tick)`.
+template <typename Spin>
+float heldOutput(float damping, int ticks, Spin spin) {
+    subsystems::YawTuning tuning;
+    tuning.twistDamping = damping;
+    subsystems::YawController controller(tuning);
+    float out = 0;
+    for (int i = 0; i < ticks; ++i) out = controller.calculate(0, 0, spin(i), 0, 0, DT);
+    return out;
+}
+}  // namespace
+
+// The twist damping must not mistake chassis spin for the motor crossing the gear play.
+TEST(YawTwistDamping, IgnoresSteadySpin) {
+    const auto steady = [](int) { return 9.0f; };
+    EXPECT_NEAR(heldOutput(TWIST_DAMPING, 3000, steady), heldOutput(0, 3000, steady), 1e-3);
+    EXPECT_NEAR(heldOutput(TWIST_DAMPING, 1, steady), heldOutput(0, 1, steady), 1e-6);
+}
+// A spin reset looks like twist; the clamp bounds what it can add.
+TEST(YawTwistDamping, BoundsASpinReset) {
+    const auto reset = [](int i) { return i < 2000 ? 9.0f : 4.5f; };
+    const float kick = std::abs(heldOutput(TWIST_DAMPING, 2002, reset) - heldOutput(0, 2002, reset));
+    EXPECT_GT(kick, 0.1f);
+    EXPECT_LT(kick, 0.8192f * KPV * TWIST_DAMPING * TWIST_MAX * 1.2f);
+}
+// The motor turning faster than the head gets less current, above the spin band.
+TEST(YawTwistDamping, OpposesTheMotorRunningAheadOfTheHead) {
+    const auto ahead = [](int i) { return i < 2000 ? 0.0f : -0.5f; };  // gyro minus motor rate
+    EXPECT_LT(heldOutput(TWIST_DAMPING, 2002, ahead), heldOutput(0, 2002, ahead) - 0.1f);
+}
+#endif

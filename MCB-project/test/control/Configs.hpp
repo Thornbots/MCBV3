@@ -10,6 +10,7 @@ namespace control_sim {
 inline LoopConfig tuned(float yawKp, float yawKpv, float pitchKp, float pitchKpv, bool chicken, float holdHz) {
     LoopConfig c;
     c.yaw.kp = yawKp; c.yaw.kpv = yawKpv; c.yaw.kiv = 0.02f; c.yaw.j = 0.04f;
+    c.yaw.twistDamping = 0;
     c.pitch.kp = pitchKp; c.pitch.kpv = pitchKpv; c.pitch.kiv = 0; c.pitch.kstatic = 0.05f; c.pitch.kf = 0.16f;
     c.holdsWorld = chicken;
     c.holdHz = holdHz;
