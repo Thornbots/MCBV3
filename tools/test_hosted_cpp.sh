@@ -17,11 +17,11 @@ for object in build/sim/scons-release/src/**/*.o; do
 done
 "${CXX:-g++}" -std=c++20 -Wall -Wextra -Werror -funsigned-char -funsigned-bitfields \
     -DSENTRY -DPLATFORM_HOSTED -DMCB_HOSTED "${can_health_flags[@]}" \
-    -Isrc -Itaproot/src -Itaproot/sim-modm/hosted-linux/modm/src \
+    -I. -Isrc -Itaproot/src -Itaproot/sim-modm/hosted-linux/modm/src \
     -Itaproot/modm/src \
     -Itaproot/modm/ext/cmsis/dsp -Itaproot/modm/ext/cmsis/core \
     test/DebugTelemetryTest.cpp test/LocalizationPicoTest.cpp test/FirmwareRegressionTest.cpp test/DrivetrainStopCommandTest.cpp \
-    test/AutoDriveCommandTest.cpp test/MappingControlTest.cpp test/GimbalChickenModeTest.cpp test/LoopTimingTest.cpp "${objects[@]}" \
+    test/AutoDriveCommandTest.cpp test/MappingControlTest.cpp test/GimbalChickenModeTest.cpp test/GimbalLoopWiringTest.cpp test/LoopTimingTest.cpp "${objects[@]}" \
     build/sim/scons-release/libtaproot.a build/sim/scons-release/modm/libmodm.a \
     -Wl,--wrap=_ZN3tap4gpio4Leds3setENS1_6LedPinEb \
     -Wl,--wrap=_ZN3tap6buzzer8playNoteEPNS_4gpio3PwmEj \

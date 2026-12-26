@@ -1,9 +1,20 @@
+#pragma once
+#include "PitchControllerConstants.hpp"
+
 namespace subsystems
 {
+// Gains; the defaults are the robot's constants. The control sim passes others
+// to compare tunings (README.md#control-sim).
+struct PitchTuning
+{
+    float kp = pitch::KP, kpv = pitch::KPV, kiv = pitch::KIV;
+    float kstatic = pitch::KSTATIC, kf = pitch::KF;
+};
+
 class PitchController
 {
 public:
-    PitchController();
+    explicit PitchController(const PitchTuning& tuning = {});
     //~PitchController();
     float calculate(float currentPosition, float currentVelocity, float targetPosition, float deltaT);
     float calculateWithRate(float currentPosition, float currentVelocity, float targetPosition,
@@ -15,6 +26,7 @@ public:
 
 
 private:
+    PitchTuning gains;
     // START getters and setters
     float pastTarget = 0;
     float buildup = 0;

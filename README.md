@@ -313,6 +313,7 @@ Run the C++ tests in a Linux terminal with GCC 14 and GoogleTest installed:
 
 ```bash
 CXX=g++-14 tools/test_cpp.sh
+CXX=g++-14 tools/test_control_sim.sh
 (cd MCB-project && scons build-sim robot=sentry profile=release compiler-suffix=-14 -j4)
 CXX=g++-14 tools/test_hosted_cpp.sh
 ```
@@ -339,6 +340,48 @@ second. The hosted fixture uses the same units. Its referee schema uses the
 2025 Taproot RFID fields: resupply outside/inside exchange at bits 19/20 and
 central buff at bit 23. The C++ fixture encodes this current layout directly;
 these checks do not measure robot calibration or field RFID placement.
+
+## Control sim
+
+`tools/test_control_sim.sh` closes the sentry's gimbal loop on a computer: the shipped
+`YawController`, `PitchController` and `BaseTilt` sources drive a model of the head at
+1 kHz. CI fails if a gain change breaks a stability or tracking limit in
+[`ControlSimTest.cpp`](MCB-project/test/ControlSimTest.cpp). The gains that shook on
+the robot on 2026-12-13 must also fail those limits, which shows the check works.
+It does not model aiming, driving, the hopper or the projectile.
+
+```bash
+tools/test_control_sim.sh                        # the limits (needs GoogleTest)
+tools/test_control_sim.sh report                 # every number, for each tuning
+tools/test_control_sim.sh fit 11 400000 1500000  # search for plants again (minutes)
+```
+
+`CONTROL_SIM_THREADS` sets the threads `report` and `fit` use (default 2). To compare
+gains, add a `LoopConfig` to [`Configs.hpp`](MCB-project/test/control/Configs.hpp).
+
+**The plant** ([`GimbalPlant.hpp`](MCB-project/test/control/GimbalPlant.hpp)) has rotor and
+head inertias joined by a compliant drive with gear play, friction, current and voltage
+limits, feedback delay, encoder and gyro quantisation, and a yaw link rocking on the
+suspension. `GimbalLoopWiringTest` runs the same scenario through the real
+`GimbalSubsystem` and requires the same motor commands.
+
+**Where its numbers come from.** Nobody has measured the play, friction or inertias, so
+the sim uses a set of plants, not one best guess. `fit` draws random parameters and keeps
+those that reproduce the robot ([`RobotData.hpp`](MCB-project/test/control/RobotData.hpp)):
+
+- yaw shake with a full and a light hopper, and pitch shake with chicken mode on and off
+  (2026-12-13, [#162](https://github.com/Thornbots/MCBV3/issues/162), [#164](https://github.com/Thornbots/MCBV3/issues/164));
+- the pitch step at gimbal power-on and a 90° yaw slew (2026-12-06 bag).
+
+Every plant that fits has at least 0.7° of yaw play and most have 1.1–2.9°; the search
+stops at 3°, so more is possible. The limits run on 24 plants spread over that set
+([`FittedPlants.hpp`](MCB-project/test/control/FittedPlants.hpp)), each with a full and a
+light hopper, and use the worst one. Measuring the play would narrow the set most.
+
+Masses, centres of mass and inertias from CAD are in
+[`SentryParameters.hpp`](MCB-project/test/control/SentryParameters.hpp), so a better
+export replaces that one file. The current one is low resolution: it only sets the
+defaults, and the fits override it.
 
 ## Aim and navigation odometry
 

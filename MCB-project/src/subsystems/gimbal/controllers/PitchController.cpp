@@ -1,21 +1,14 @@
 #include "PitchController.hpp"
 
+#include <algorithm>
 #include <cmath>
-#include <iostream>
-#include <string>
-
-#include <bits/stdc++.h>
-
-#include "tap/algorithms/smooth_pid.hpp"
-#include "tap/architecture/periodic_timer.hpp"
-#include "tap/board/board.hpp"
-#include "tap/motor/dji_motor.hpp"
-#include "PitchControllerConstants.hpp"
-
 
 namespace subsystems
 {
-PitchController::PitchController() {}
+static constexpr float pitchPi = 3.14159265358979323846f;
+using namespace pitch;
+
+PitchController::PitchController(const PitchTuning& tuning) : gains(tuning) {}
 
 float PitchController::calculate(float currentPos, float currentVelo, float targetPos, float deltaT)
 {
@@ -25,9 +18,9 @@ float PitchController::calculate(float currentPos, float currentVelo, float targ
 float PitchController::calculateWithRate(float currentPos, float currentVelo, float targetPos,
                                         float targetRate, float deltaT)
 {
-    float positionError = std::fmod(targetPos - currentPos + PI, 2 * PI) - PI;  // wrap to [-PI, PI]
+    float positionError = std::fmod(targetPos - currentPos + pitchPi, 2 * pitchPi) - pitchPi;  // wrap to [-PI, PI]
     
-    float targetVelo = KP * positionError + targetRate;
+    float targetVelo = gains.kp * positionError + targetRate;
 
     // model based motion profile
     float maxVelocity = std::min(VELO_MAX, pastTargetVelo + ACCEL_MAX * deltaT);
@@ -51,7 +44,7 @@ float PitchController::calculateWithRate(float currentPos, float currentVelo, fl
         }
     }
     // calculation for setting target current aka velocity controller
-    float targetCurrent = KSTATIC * signum(targetVelo) + KF + KPV * velocityError + KIV * buildup;
+    float targetCurrent = gains.kstatic * signum(targetVelo) + gains.kf + gains.kpv * velocityError + gains.kiv * buildup;
 
     pastOutput = RA * targetCurrent + KV * targetVelo;
     pastTarget = targetPos;
