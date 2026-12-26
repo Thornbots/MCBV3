@@ -9,6 +9,7 @@
 #include <functional>
 #include <vector>
 #include "GimbalPlant.hpp"
+#include "RecordedTilt.hpp"
 #include "subsystems/gimbal/GimbalSubsystemConstants.hpp"
 #include "subsystems/gimbal/controllers/PitchController.hpp"
 #include "subsystems/gimbal/controllers/YawController.hpp"
@@ -23,7 +24,8 @@ struct LoopConfig {
     subsystems::YawTuning yaw{};
     subsystems::PitchTuning pitch{};
     bool holdsWorld = PITCH_HOLDS_WORLD;  // chicken mode
-    float holdHz = BASE_TILT_HOLD_HZ;     // low-pass on the tilt it holds against
+    BaseTiltTuning tilt = BASE_TILT;
+    float recordedTiltHz = 0;             // if set, RecordedTilt with this low-pass instead
 };
 
 // Setpoint and disturbances for one tick.
@@ -38,19 +40,29 @@ class GimbalFirmware {
 public:
     explicit GimbalFirmware(const LoopConfig& config)
         : c(config), yaw(config.yaw), pitch(config.pitch),
-          tilt(IMU_BARREL_FORWARD, PITCH_UP_SIGN, BASE_TILT_TAU_S, config.holdHz) {}
+          tilt(IMU_BARREL_FORWARD, PITCH_UP_SIGN, config.tilt),
+          recorded(IMU_BARREL_FORWARD, PITCH_UP_SIGN, config.tilt.tauS, config.recordedTiltHz) {}
 
     // One scheduler tick: refresh() sends the last tick's result, then the command runs.
     void tick(const Feedback& f, const Imu& imu, const Drive& drive) {
+        c.recordedTiltHz > 0 ? advance(recorded, imu, drive, f) : advance(tilt, imu, drive, f);
+    }
+
+    int yawOut = 0, pitchOut = 0;
+    double posePitch = 0;  // what POSE reports as head_pitch
+
+private:
+    template <typename Tilt>
+    void advance(Tilt& base, const Imu& imu, const Drive& drive, const Feedback& f) {
         constexpr float kRpm = 2 * PI / 60;
-        tilt.update(imu.gx, imu.gy, imu.gz, dt);
+        base.update(imu.gx, imu.gy, imu.gz, dt);
         const float yawRate = imu.gz;
         const float chassisRate = yawRate - static_cast<float>(f.yawRpm) * kRpm / YAW_TOTAL_RATIO;
         yawOut = nextYaw;
         pitchOut = nextPitch;
 
-        const float holdTilt = c.holdsWorld ? tilt.holdAngle : 0;
-        const float holdRate = c.holdsWorld ? tilt.holdRate : 0;
+        const float holdTilt = c.holdsWorld ? base.holdAngle : 0;
+        const float holdRate = c.holdsWorld ? base.holdRate : 0;
         const float target = std::clamp(static_cast<float>(drive.pitch) - holdTilt,
                                         -MAX_PITCH_DOWN, MAX_PITCH_UP);
         float rate = static_cast<float>(drive.pitchRate) - holdRate;
@@ -59,17 +71,14 @@ public:
             f.pitchEncoder, static_cast<float>(f.pitchRpm) * kRpm / PITCH_RATIO, target, rate, dt));
         nextYaw = static_cast<int>(1000 * yaw.calculate(
             imu.yaw, yawRate, chassisRate, drive.yaw, drive.yawRate, dt));
-        posePitch = static_cast<float>(f.pitchEncoder) + tilt.angle;
+        posePitch = static_cast<float>(f.pitchEncoder) + base.angle;
     }
 
-    int yawOut = 0, pitchOut = 0;
-    double posePitch = 0;  // what POSE reports as head_pitch
-
-private:
     LoopConfig c;
     subsystems::YawController yaw;
     subsystems::PitchController pitch;
     BaseTilt tilt;
+    RecordedTilt recorded;
     int nextYaw = 0, nextPitch = 0;
 };
 

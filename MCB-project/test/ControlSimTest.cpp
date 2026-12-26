@@ -24,7 +24,12 @@ std::vector<PlantParams> plants() {
 // Worst value over the plants; margins are worst when low.
 struct Worst {
     double shake = 0, kick = 0, tracking = 0, parked = 0, spin = 0, phaseDeg = 180, gainDb = 99;
+    double brake = 0, medianBrake = 0, medianTurn = 0;  // pitch only
 };
+double median(std::vector<double> x) {
+    std::sort(x.begin(), x.end());
+    return x[x.size() / 2];
+}
 Worst worstYaw(const LoopConfig& c) {
     Worst w;
     for (const PlantParams& p : plants()) {
@@ -41,7 +46,10 @@ Worst worstYaw(const LoopConfig& c) {
 }
 Worst worstPitch(const LoopConfig& c) {
     Worst w;
+    std::vector<double> brakes, turns;
     for (const PlantParams& p : plants()) {
+        brakes.push_back(brakingError(p, c));
+        turns.push_back(turnError(p, c));
         w.shake = std::max(w.shake, patrolShake(p, c).pose);
         w.tracking = std::max(w.tracking, tracking(p, c).pitch);
         w.parked = std::max(w.parked, pitchStep(p, c).parked);
@@ -49,11 +57,16 @@ Worst worstPitch(const LoopConfig& c) {
         w.phaseDeg = std::min(w.phaseDeg, m.phaseDeg);
         w.gainDb = std::min(w.gainDb, m.gainDb);
     }
+    w.brake = *std::max_element(brakes.begin(), brakes.end());
+    w.medianBrake = median(brakes);
+    w.medianTurn = median(turns);
     return w;
 }
 void print(const char* name, const Worst& w) {
     std::printf("%s: shake %.2f kick %.2f tracking %.2f parked %.2f spin %.2f deg, margins %.0f deg %.1f dB\n",
                 name, w.shake, w.kick, w.tracking, w.parked, w.spin, w.phaseDeg, w.gainDb);
+    if (w.brake > 0) std::printf("    4 deg braking %.2f median %.2f worst, turning %.2f median\n",
+                                 w.medianBrake, w.brake, w.medianTurn);
 }
 }  // namespace
 
@@ -99,18 +112,57 @@ TEST(ControlSimLimits, YawLimitsRejectTheGainsThatShook) {
     }
 }
 
+// Both positions of the chicken-mode switch must be stable, so it can be turned off safely.
 bool pitchMeetsLimits(const Worst& w) {
-    return w.shake < 0.2 && w.tracking < 0.8 && w.parked < 1.6 && w.phaseDeg > 4 && w.gainDb > 4;
+    return w.shake < 0.15 && w.tracking < 1.2 && w.parked < 1.1 && w.medianTurn < 0.8 && w.phaseDeg > 35 &&
+           w.gainDb > 3;
 }
-TEST(ControlSimLimits, ShippedPitchLoop) {
-    const Worst w = worstPitch(LoopConfig{});
-    print("pitch", w);
+TEST(ControlSimLimits, PitchLoopWithChickenModeOn) {
+    LoopConfig c;
+    c.holdsWorld = true;
+    const Worst w = worstPitch(c);
+    print("pitch, chicken mode on", w);
     EXPECT_TRUE(pitchMeetsLimits(w));
+    EXPECT_LT(w.medianBrake, 1.2);  // of a 4 deg tilt
+    EXPECT_LT(w.brake, 3.2);
 }
-TEST(ControlSimLimits, PitchLimitsRejectTheChickenModeThatShook) {
-    const Worst w = worstPitch(shaky2026Chicken());
-    print("pitch, 2026-12-13 chicken mode", w);
-    EXPECT_FALSE(pitchMeetsLimits(w));
-    EXPECT_GT(w.shake, 0.6);
-    EXPECT_LT(w.gainDb, 4);
+TEST(ControlSimLimits, PitchLoopWithChickenModeOff) {
+    LoopConfig c;
+    c.holdsWorld = false;
+    const Worst w = worstPitch(c);
+    print("pitch, chicken mode off", w);
+    EXPECT_TRUE(pitchMeetsLimits(w));
+    EXPECT_GT(w.medianBrake, 3.5);  // the barrel follows the chassis
+}
+TEST(ControlSimLimits, PitchLimitsRejectOldGains) {
+    for (const auto& [name, c] : {std::pair{"pitch, 2026-12-13 chicken mode", shaky2026Chicken()},
+                                  std::pair{"pitch, nightly gains", nightly2026()},
+                                  std::pair{"pitch, nightly gains, 3 Hz chicken mode", nightly2026Chicken()}}) {
+        const Worst w = worstPitch(c);
+        print(name, w);
+        EXPECT_FALSE(pitchMeetsLimits(w)) << name;
+        EXPECT_LT(w.phaseDeg, 20) << name;
+    }
+}
+
+// The board's IMU axes are unverified. Swapped or reversed they must not make it shake.
+TEST(ControlSimLimits, WrongImuAxesStayBounded) {
+    LoopConfig c;
+    c.holdsWorld = true;
+    for (double mount : {kPi / 2, -kPi / 2, kPi}) {
+        double brake = 0, ringing = 0;
+        for (PlantParams p : plants()) {
+            p.imuMountError = mount;
+            brake = std::max(brake, brakingError(p, c));
+            const Trace t = run(p, c, 5, [](double s) {
+                Drive d;
+                d.baseMoment = s < 2 ? 20 * std::sin(2 * kPi * 3 * s) : 0;
+                return d;
+            });
+            ringing = std::max(ringing, bandRms(slice(t.pitch, 3000, 5000), 2, 15));
+        }
+        std::printf("IMU axes turned %.0f deg: 4 deg braking %.2f, ringing %.2f deg\n", mount / kDeg, brake, ringing);
+        EXPECT_LT(brake, mount == kPi ? 11 : 5.2);  // reversed doubles the tilt
+        EXPECT_LT(ringing, 0.2);
+    }
 }

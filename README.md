@@ -393,6 +393,18 @@ higher `KIV` corrects. Worst case over the 24 plants:
 | Error at a sawtooth spin reset | 2.8° | 3.2° |
 | Parked error after a step | 0.7° | 0.9° |
 
+**The pitch tuning.** The old loop (KP 80, no velocity feedback) had 5° of phase margin,
+so it rang even with chicken mode off, and `KF` pushed a nose-heavy head further down.
+Now KP is 30, `KPV` 0.1 and `KF` −0.2 A; the 2026-12-06 holds put the current that
+carries the head at about −0.2 to −0.3 A. More `KPV` or any `KIV` costs too much margin on some plants.
+Over the 24 plants, chicken mode on unless noted:
+
+| Pitch | Before (chicken mode off) | Now |
+| --- | --- | --- |
+| Barrel error while braking tips the chassis 4°, median / worst | 4.2° / 4.7° | 1.0° / 2.8° |
+| Worst phase / gain margin | 5° / 4.7 dB | 39° / 3.3 dB (off: 42° / 5.5 dB) |
+| Worst parked error against POSE | 1.4° | 0.9° |
+
 Masses, centres of mass and inertias from CAD are in
 [`SentryParameters.hpp`](MCB-project/test/control/SentryParameters.hpp), so a better
 export replaces that one file. The current one is low resolution: it only sets the
@@ -512,33 +524,47 @@ target moving at 0–0.5 m/s, and drive shots went 10–20 cm low.
 
 `BaseTilt` (`src/util/BaseTilt.hpp`) propagates world up through the yaw-link
 gyro and projects it on the zero-pitch barrel direction
-(`IMU_BARREL_FORWARD`, `PITCH_UP_SIGN`). It high-passes the result over
-`BASE_TILT_TAU_S` (2 s), so a held tilt and gyro bias settle into the encoder
-frame instead of drifting; the accelerometer is not used, since chassis
-acceleration is what causes the tilt. `getAimPitch()` adds it, as infantry and
-hero add IMU roll. The planner's measured gate and every robot's POSE
-`head_pitch` use this aim pitch, which is world pitch relative to the
-heading-fixed `root`.
+(`IMU_BARREL_FORWARD`, `PITCH_UP_SIGN`). Up leaks back to vertical over 2 s
+(`BASE_TILT`), so a held tilt, gyro bias and drift fade into the encoder frame; the
+accelerometer is not used, since chassis acceleration is what causes the tilt.
+`getAimPitch()` adds the tilt, as infantry and hero add IMU roll. The planner's
+measured gate and every robot's POSE `head_pitch` use this aim pitch, which is world
+pitch relative to the heading-fixed `root`.
 
-Chicken mode: every pitch setpoint (`setAngles`, `setAnglesWithRates`,
-`updateMotors`) is world pitch, and `getPrevTargetPitch()` reports it in that
-frame. With `PITCH_HOLDS_WORLD`, the gimbal subtracts the tilt to get the
-encoder target and subtracts the tilt rate from the planner's world pitch-rate
-feed-forward, zeroed at a pitch stop; feedback is the joint rate, matching the
-encoder-frame target. Infantry and hero set it. The sentry does not: on the
-robot, the gyro tilt fed into its feed-forward-only pitch loop shook the head at
-about 9 Hz (2026-12-13), so its loop holds the joint and the tilt only reaches
-`getAimPitch()`, POSE and the fire gate. Turning it back on needs verified IMU
-axes and robot proof ([#162](https://github.com/Thornbots/MCBV3/issues/162)).
+**Turning the head must not look like tilt.** On 2026-12-06 a 90° turn moved
+`head_pitch` by about 5°, fading over 2 s. The recording fits a gyro about 5° off the
+yaw axis and an "up" that had drifted 4° equally well, so the filter handles both: up
+can no longer drift, and `BaseTilt` learns from head turns how much yaw rate leaks into
+the tilt axes and removes it. The first brisk 90° turn after boot teaches it most of that.
 
-If it is turned on, the sentry holds against the tilt after a one-pole low-pass
-at `BASE_TILT_HOLD_HZ` (3 Hz), and its rate feed-forward is that filtered
-tilt's rate. By calculation, not robot data, this passes 0.32 of a 9 Hz shake
-and lags a smooth 4° dip over 0.3 s by up to about 1°; 5 Hz passes 0.49 and lags
-0.6°. POSE and the fire gate keep the unfiltered tilt, so they see that lag.
-`test/GimbalChickenModeTest.cpp` covers the sentry paths. The hosted fixture
-feeds gyro x/y from sim's yaw-link IMU. The robot board's IMU axes are not
-verified ([ROBOT_TESTS](../../docs/ROBOT_TESTS.md#consolidated-hardware-checks)).
+**Chicken mode.** Every pitch setpoint (`setAngles`, `setAnglesWithRates`,
+`updateMotors`) is world pitch, and `getPrevTargetPitch()` reports it in that frame.
+With `PITCH_HOLDS_WORLD`, the gimbal subtracts the tilt to get the encoder target
+and subtracts the tilt rate from the pitch-rate feed-forward, zeroed at a pitch stop;
+feedback is the joint rate, matching the encoder-frame target. Every robot sets it.
+
+To turn it off on the sentry, set `PITCH_HOLDS_WORLD` to `false` in the `SENTRY` block of
+[`GimbalSubsystemConstants.hpp`](MCB-project/src/subsystems/gimbal/GimbalSubsystemConstants.hpp)
+and reflash. The barrel then follows the chassis, while POSE and the fire gate still
+include the tilt. The pitch gains suit both settings, and CI checks both.
+
+On the sentry the held tilt also passes a 30 Hz low-pass and is limited:
+
+| Case | What the head does |
+| --- | --- |
+| Gyro reading missing (not finite) | Counts as no motion; the held tilt fades over 2 s |
+| Gyro stuck on one value | The same, after 50 ms |
+| Tilt estimate too large | Corrects at most 5° |
+| IMU axes 90° off | About the same as chicken mode off |
+| IMU sign reversed | Doubles the braking error, up to about 10° in the control sim, without shaking |
+| Joint limit | Setpoint and joint both stay within 5° up and 20° down, so aiming up while the chassis dips nose-down can run out of travel |
+
+A dead IMU also takes away yaw feedback. The robot board's IMU axes are not verified
+([ROBOT_TESTS](../../docs/ROBOT_TESTS.md#consolidated-hardware-checks)). On 2026-12-13
+chicken mode shook the head at about 9 Hz
+([#162](https://github.com/Thornbots/MCBV3/issues/162)); [the control sim](#control-sim) has the
+retuning since. `test/GimbalChickenModeTest.cpp` covers the sentry paths. The hosted
+fixture feeds gyro x/y from sim's yaw-link IMU.
 
 ### MCBV3 aiming planner
 

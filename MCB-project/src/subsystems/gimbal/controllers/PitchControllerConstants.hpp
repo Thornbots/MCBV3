@@ -30,14 +30,15 @@ constexpr float VOLT_MAX = 10;   // V
 constexpr float ACCEL_MAX = 3200.0;  // rad/s^2
 
 // Position controller constants
-constexpr float KP = 80;  // sec^-1
+// Tuned in README.md#control-sim
+constexpr float KP = 30;  // sec^-1
 
 // Feedforward constants
 constexpr float KSTATIC = 0.05;  // A
-constexpr float KF = 0.16;      //-0.001;                     // A
+constexpr float KF = -0.2;       // A, holds up the nose-heavy head
 
 // Velocity feedback
-constexpr float KPV = 0;                      // 0.3                  // A-s/rad
+constexpr float KPV = 0.1;                    // A-s/rad
 constexpr float KIV = 0;                        // 2                 // A/rad
 constexpr float IV_MAX = 1; //1.5 / KIV;             // A
 constexpr float INT_THRESH = VOLT_MAX * 0.85;  // V

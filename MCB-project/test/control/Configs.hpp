@@ -13,7 +13,7 @@ inline LoopConfig tuned(float yawKp, float yawKpv, float pitchKp, float pitchKpv
     c.yaw.twistDamping = 0;
     c.pitch.kp = pitchKp; c.pitch.kpv = pitchKpv; c.pitch.kiv = 0; c.pitch.kstatic = 0.05f; c.pitch.kf = 0.16f;
     c.holdsWorld = chicken;
-    c.holdHz = holdHz;
+    c.recordedTiltHz = holdHz;
     return c;
 }
 constexpr float kUnfiltered = 1e6f;
