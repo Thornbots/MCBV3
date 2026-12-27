@@ -8,10 +8,11 @@
 using namespace subsystems;
 
 
+// Experimental and unverified: see README.md#infantry-drivetrain-odometry-experimental
 class OdometryDebugging : public GraphicsContainer {
 public:
     OdometryDebugging(src::Drivers* drivers, OdometrySubsystem* odometry) : drivers(drivers), odometry(odometry) {
-        labels.setString("rawX:\nrawY:\nvelX:\nvelY");
+        labels.setString("EXPERIMENTAL\nX:\nY:\nvX:\nvY");  // 30 characters at most
         labels.markToDraw();
 
 
@@ -50,7 +51,7 @@ private:
     static constexpr uint16_t THICKNESS = 2;    //pixels
 
     // RefSerialData::Tx::GraphicColor color, const char* newString, uint16_t x, uint16_t y, uint16_t height, uint16_t thickness)
-    StringGraphic labels{UISubsystem::Color::CYAN, "l1", X_POSITION, Y_POSITION + 2*LINE_HEIGHT + LINE_HEIGHT/2, LINE_HEIGHT, THICKNESS};
+    StringGraphic labels{UISubsystem::Color::CYAN, "l1", X_POSITION, Y_POSITION + 3*LINE_HEIGHT + LINE_HEIGHT/2, LINE_HEIGHT, THICKNESS};
     FloatGraphic*  values[4];
 
 

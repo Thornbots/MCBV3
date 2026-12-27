@@ -8,6 +8,8 @@
 #include "OdometryUnit.hpp"
 
 namespace subsystems {
+// Experimental and unverified: do not use for navigation or aim. Known errors:
+// README.md#infantry-drivetrain-odometry-experimental
 class drivetrainOdometry : public OdometryUnit
 {
 public:

@@ -464,6 +464,16 @@ Frame conventions and payload semantics are owned by the workspace's
 Deploy matching firmware and Jetson packages together: unchanged payload
 sizes cannot detect a frame-semantic mismatch.
 
+### Infantry drivetrain odometry (experimental)
+
+Infantry builds integrate wheel speeds in
+[`DrivetrainOdometry.hpp`](MCB-project/src/subsystems/odometry/DrivetrainOdometry.hpp).
+It is unfinished and unverified: POSE, aim and driving do not use it, and
+infantry `odom_status` stays 2. Its operator UI panel, `OdometryDebugging`, never
+registers its graphics (`addGraphicsObject`), so nothing is drawn yet. By our
+`inverseKinematics`, it reads 0 when the robot translates, counts spin as travel,
+and ignores the motor gear ratio (its wheel radius is also a 1 m placeholder).
+
 ### Muzzle speed trim
 
 The referee reports each shot's speed (`refSerial` turret `bulletSpeed`, stamped
