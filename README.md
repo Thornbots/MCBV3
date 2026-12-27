@@ -420,6 +420,14 @@ next transmitted POSE carries the change;
 this flag does not alter pod polling, bus recovery, or odometry values.
 Successful reads containing frozen values still report 0.
 
+The sentry's Pico and MT6701 encoder share I2C2, and a read that misses its
+deadline resets the whole bus. Both therefore wait 400 ms there
+([`I2cTimeouts.hpp`](MCB-project/src/communication/I2cTimeouts.hpp)), above the
+280 ms worst healthy Pico gap. A 10 ms deadline aborts every such read and
+leaves `odom_status` at 2 after boot. Infantry and hero poll only the encoder
+and keep 10 ms. To check a board, halt it twice over SWD, a second apart, and
+compare `drivers.i2c.odom.lastSuccessMs`: it advances while reads complete.
+
 `OdometrySubsystem::getAimX/getAimY` expose field-aligned raw pod odometry.
 POSE and `AutoAimAndFireCommand` use these accessors. `getX/getY` add the
 navigation offset and remain the input to navigation controllers.
