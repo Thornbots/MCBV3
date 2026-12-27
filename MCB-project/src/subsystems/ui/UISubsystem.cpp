@@ -66,7 +66,7 @@ bool UISubsystem::run() { //run has to do with prototheads
     // drivers->leds.set(tap::gpio::Leds::Red, false);
     // drivers->leds.set(tap::gpio::Leds::Green, false);
 
-    PT_WAIT_UNTIL(drivers->refWrapper.connectedToServer());
+    PT_WAIT_UNTIL(drivers->refSerial.getRefSerialReceivingData());
 
     needToClearAllLayers = true;
     layerToClear = -1;

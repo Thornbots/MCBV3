@@ -30,10 +30,6 @@ bool isInPrematch(){
     return getGameStage()==RefSerialData::Rx::GameStage::SETUP || getGameStage()==RefSerialData::Rx::GameStage::PREMATCH;
 }
 
-bool connectedToServer() {
-    return drivers->refSerial.getRefSerialReceivingData() && drivers->refSerial.getGameData().gameType!=RefSerialData::Rx::GameType::UNKNOWN;
-}
-
 bool refPoweringIndex() {
     return !drivers->refSerial.getRefSerialReceivingData() || drivers->refSerial.getRobotData().robotPower.any(RefSerialData::Rx::RobotPower::SHOOTER_HAS_POWER);
 }
@@ -109,21 +105,13 @@ bool isFullHp(){
     return getCurrentHp()==drivers->refSerial.getRobotData().maxHp;
 }
 
+// Stage and time exactly as the referee reports them. The Jetson starts its route on
+// IN_GAME, so never infer the start from a countdown at 0 s.
 RefSerialData::Rx::GameStage getGameStage(){
-    if (drivers->refSerial.getRefSerialReceivingData() && 
-        drivers->refSerial.getGameData().stageTimeRemaining==0 && 
-        drivers->refSerial.getGameData().gameStage==RefSerialData::Rx::GameStage::COUNTDOWN){
-        return RefSerialData::Rx::GameStage::IN_GAME;
-    }
     return drivers->refSerial.getGameData().gameStage;
-} 
+}
 
 uint16_t getStageTime(){
-    if (drivers->refSerial.getRefSerialReceivingData() && 
-        drivers->refSerial.getGameData().stageTimeRemaining==0 && 
-        drivers->refSerial.getGameData().gameStage==RefSerialData::Rx::GameStage::COUNTDOWN){
-            return 300;
-        }
     return drivers->refSerial.getGameData().stageTimeRemaining;
 }
 

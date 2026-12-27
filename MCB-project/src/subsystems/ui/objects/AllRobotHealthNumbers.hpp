@@ -19,8 +19,6 @@ public:
             expirationTimeouts[i].stop();        // timers might be initialized started, we need them to be stopped until we get hit
             canTakeDamage[i] = false;
         }
-        addGraphicsObject(&cool);
-        cool.integer=5;
     }
 
 
@@ -124,9 +122,6 @@ private:
     bool canTakeDamage[6]; //starts at 0
     RefSerialData::RobotId ids[6] = {RefSerialData::RobotId::RED_SENTINEL, RefSerialData::RobotId::RED_SOLDIER_1, RefSerialData::RobotId::RED_HERO, RefSerialData::RobotId::BLUE_HERO, RefSerialData::RobotId::BLUE_SOLDIER_1, RefSerialData::RobotId::BLUE_SENTINEL};
     IntegerGraphic numbers[6];
-
-    IntegerGraphic cool{UISubsystem::Color::CYAN, 0, 600, 550, 80, 4};
-
 
     uint16_t centerXs[6];
 };
