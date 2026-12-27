@@ -6,6 +6,7 @@
 #include <cstring>
 #include <limits>
 #include "subsystems/jetson/AutoDriveCommand.hpp"
+#include "subsystems/odometry/I2cOdometry.hpp"
 #include "subsystems/drivetrain/DrivetrainDriveCommand.hpp"
 #include "hosted/clock.hpp"
 #include "hosted/uart.hpp"
@@ -19,7 +20,8 @@ protected:
     subsystems::DrivetrainSubsystem drive{&drivers, &hardware.driveMotor1,
         &hardware.driveMotor2, &hardware.driveMotor3, &hardware.driveMotor4};
     subsystems::GimbalSubsystem gimbal{&drivers, &hardware.yawMotor, &hardware.pitchMotor};
-    subsystems::OdometrySubsystem odo{&drivers, &hardware.odoMotor};
+    subsystems::I2cOdometry pods{&drivers, &hardware.odoMotor};
+    subsystems::OdometrySubsystem odo{&drivers, &pods, &gimbal};
 
     void SetUp() override {
         hosted::timeMs = 0;

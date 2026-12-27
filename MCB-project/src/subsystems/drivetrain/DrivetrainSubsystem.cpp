@@ -38,9 +38,10 @@ float calculateCurrent(float time) {
 DrivetrainSubsystem::DrivetrainSubsystem(src::Drivers* drivers, tap::motor::DjiMotor* motorOne, tap::motor::DjiMotor* motorTwo, tap::motor::DjiMotor* motorThree, tap::motor::DjiMotor* motorFour)
     : tap::control::Subsystem(drivers),
       drivers(drivers),
-      motorArray{motorOne, motorTwo, motorThree, motorFour},
       rotationPIDController(drivetrainPIDConfig),
-      powerLimit(DEFAULT_POWER_LIMIT) {}
+      powerLimit(DEFAULT_POWER_LIMIT),
+      motorArray{motorOne, motorTwo, motorThree, motorFour}
+      {}
 
 void DrivetrainSubsystem::initialize() {
     drivers->commandScheduler.registerSubsystem(this);
@@ -50,8 +51,6 @@ void DrivetrainSubsystem::initialize() {
 
 // guaranteed to be called
 void DrivetrainSubsystem::refresh() {
-    // if (!drivers->refSerial.getRefSerialReceivingData() || drivers->refSerial.getRobotData().robotPower & RefSerialData::Rx::RobotPower::CHASSIS_HAS_POWER) {
-    // need to actually fix this yay
     imuAngle = drivers->bmi088.getYaw() - PI;
 
     updatePowerLimit();
@@ -60,7 +59,6 @@ void DrivetrainSubsystem::refresh() {
         motorVel[i] = motorArray[i]->getEncoder()->getVelocity();  // in rad/s
     }
     angularVel = controller.estVelWorld.getRotation();
-    // }
 }
 
 void DrivetrainSubsystem::updatePowerLimit() {
@@ -101,8 +99,8 @@ void DrivetrainSubsystem::setTargetTranslation(Pose2d drive, [[maybe_unused]] bo
     for (int i = 0; i < 4; i++) motorCurrent[i] = 0;
 
 #else
-    boost = (shouldBoost && (drivers->refSerial.getRobotData().chassis.powerBuffer > 30)) ? 20.0f : 0.0f;
-    throttle = (drivers->refSerial.getRobotData().chassis.powerBuffer <= 15) ? 10.0f : 0.0f;
+    boost = (shouldBoost && (drivers->refWrapper.getPowerBuffer() > 30)) ? 20.0f : 0.0f;
+    throttle = (drivers->refWrapper.getPowerBuffer() <= 15) ? 10.0f : 0.0f;
     controller.calculate(lastDrive, powerLimit + boost - throttle, imuAngle, motorVel, motorCurrent, throttle);
 
 #endif
@@ -114,7 +112,7 @@ void DrivetrainSubsystem::setTargetTranslation(Pose2d drive, [[maybe_unused]] bo
 }
 
 void DrivetrainSubsystem::setTargetPosition(Vector2d targetPosition, Pose2d currentPosition, Pose2d inputVelocity) {
-    throttle = (drivers->refSerial.getRobotData().chassis.powerBuffer <= 10) ? 10.0f : 0.0f;
+    throttle = (drivers->refWrapper.getPowerBuffer() <= 10) ? 10.0f : 0.0f;
 
     controller.followPosition(targetPosition, currentPosition, inputVelocity, powerLimit - throttle, imuAngle, motorVel, motorCurrent);
 
