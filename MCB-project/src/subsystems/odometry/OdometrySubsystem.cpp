@@ -87,11 +87,12 @@ void OdometrySubsystem::pointForwards() {
 
 
 
+// Same axes change as updateAimPosition().
 float OdometrySubsystem::getXVel(){
-    return odoUnit->getXVel();
+    return Vector2d(odoUnit->getYVel(), -odoUnit->getXVel()).rotate(getStartYaw()).getX();
 }
 float OdometrySubsystem::getYVel(){
-    return odoUnit->getYVel();
+    return Vector2d(odoUnit->getYVel(), -odoUnit->getXVel()).rotate(getStartYaw()).getY();
 }
 
 
