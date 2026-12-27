@@ -6,6 +6,8 @@
 #include "modm/math/geometry/angle.hpp"
 #include "modm/processing/protothread/protothread.hpp"
 
+#include "I2cTimeouts.hpp"
+
 namespace communication {
 template <class I2cMaster>
 class LocalizationPico : public modm::I2cDevice<I2cMaster, 1>, public modm::pt::Protothread {
@@ -80,8 +82,9 @@ public:
     float offsetX = 0;
     float offsetY = 0;
 
+    static constexpr uint32_t TRANSACTION_TIMEOUT_MS = PICO_READ_TIMEOUT_MS;
+
 private:
-    static constexpr uint32_t TRANSACTION_TIMEOUT_MS = 10;
     uint32_t waitSinceMs = 0;
     bool expired() const {
         return tap::arch::clock::getTimeMilliseconds() - waitSinceMs >= TRANSACTION_TIMEOUT_MS;
