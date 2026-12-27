@@ -6,6 +6,7 @@
 static constexpr tap::algorithms::SmoothPidConfig drivetrainPIDConfig{8, 0, -0, 0, 10.0, 1.0f, 0.0f, 1.0f, 0.0f, 0.05};
 
 static constexpr uint16_t INITIAL_POWER_LIMIT_3V3 = 60;  // W
+static constexpr uint16_t NO_REFEREE_POWER_LIMIT = 0;  // W, 0 keeps the last received limit
 
 static constexpr float PEEK_LEFT_AMT = -1.5f;    // amount to peek left
 static constexpr float PEEK_RIGHT_AMT = 1.5f;  // amount to peek right
@@ -23,7 +24,11 @@ static constexpr tap::algorithms::SmoothPidConfig drivetrainPIDConfig{6.0, 0, 0,
 
 static constexpr float ERR_DEADZONE_ROT = 0.05;  // error deadzone for drivetrain rad/s
 
-static constexpr uint16_t INITIAL_POWER_LIMIT_3V3 = 100;  // W
+// ARCC Season 2 Events Manual V1.0, Table 3-4. The Sentry Tournament's 120 W (Table 5-2)
+// comes from the referee: its game type is unpublished.
+static constexpr uint16_t INITIAL_POWER_LIMIT_3V3 = 80;  // W
+// Cap without a fresh, nonzero referee limit: the lowest Season 2 sentry limit.
+static constexpr uint16_t NO_REFEREE_POWER_LIMIT = 80;  // W
 
 static constexpr float PEEK_LEFT_AMT = -0.45;    // amount to peek left
 static constexpr float PEEK_RIGHT_AMT = 0.45;  // amount to peek right
@@ -40,6 +45,7 @@ static constexpr int MAX_NOSPIN_LINEAR_VELOCITY_TIMES_100 = 1200;
 static constexpr tap::algorithms::SmoothPidConfig drivetrainPIDConfig{8, 0, -0, 0, 10.0, 1.0f, 0.0f, 1.0f, 0.0f, 0.05};
 
 static constexpr uint16_t INITIAL_POWER_LIMIT_3V3 = 45;  // W
+static constexpr uint16_t NO_REFEREE_POWER_LIMIT = 0;  // W, 0 keeps the last received limit
 
 static constexpr float PEEK_LEFT_AMT = -0.45;    // amount to peek left
 static constexpr float PEEK_RIGHT_AMT = 0.45;  // amount to peek right
@@ -56,6 +62,7 @@ static constexpr int MAX_NOSPIN_LINEAR_VELOCITY_TIMES_100 = 430;
 static constexpr tap::algorithms::SmoothPidConfig drivetrainPIDConfig{1.5, 0, -0.3, 0, 2.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.05};
 
 static constexpr uint16_t INITIAL_POWER_LIMIT_3V3 = 45;  // W
+static constexpr uint16_t NO_REFEREE_POWER_LIMIT = 0;  // W, 0 keeps the last received limit
 
 static constexpr float PEEK_LEFT_AMT = -0.45;    // amount to peek left
 static constexpr float PEEK_RIGHT_AMT = 0.45;  // amount to peek right
@@ -76,3 +83,4 @@ static constexpr int MAX_NOSPIN_LINEAR_VELOCITY_TIMES_100 = 430;
 
 
 static constexpr float DEFAULT_POWER_LIMIT = 45;  // default power limit for drivetrain
+static constexpr uint32_t REFEREE_POWER_LIMIT_TIMEOUT_MS = 1000;  // robot status arrives at 10 Hz

@@ -79,7 +79,7 @@ public:  // Public Methods
     float calculateRotationPID(float error);
 
 private:  // Private Methods
-    
+    void updatePowerLimit();
 
 };
 }  // namespace subsystems

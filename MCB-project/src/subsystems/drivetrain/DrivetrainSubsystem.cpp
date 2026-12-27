@@ -1,5 +1,6 @@
 #include "DrivetrainSubsystem.hpp"
 
+#include "tap/architecture/clock.hpp"
 #include "tap/communication/serial/ref_serial_data.hpp"
 
 #include "DrivetrainSubsystemConstants.hpp"
@@ -53,19 +54,35 @@ void DrivetrainSubsystem::refresh() {
     // need to actually fix this yay
     imuAngle = drivers->bmi088.getYaw() - PI;
 
-    uint16_t minLimit = 240;
-    if (drivers->refSerial.getRefSerialReceivingData() && 
-       (drivers->refSerial.getGameData().gameType == RefSerialData::Rx::GameType::ROBOMASTER_RMUL_3V3) &&
-       (drivers->refSerial.getGameData().gameStage == RefSerialData::Rx::GameStage::INITIALIZATION || drivers->refSerial.getGameData().gameStage == RefSerialData::Rx::GameStage::COUNTDOWN)) {
-        minLimit = INITIAL_POWER_LIMIT_3V3;
-    }
-    powerLimit = std::min(minLimit, drivers->refSerial.getRobotData().chassis.powerConsumptionLimit);
+    updatePowerLimit();
 
     for (int i = 0; i < 4; i++) {
         motorVel[i] = motorArray[i]->getEncoder()->getVelocity();  // in rad/s
     }
     angularVel = controller.estVelWorld.getRotation();
     // }
+}
+
+void DrivetrainSubsystem::updatePowerLimit() {
+    const auto& robot = drivers->refSerial.getRobotData();
+    const auto& game = drivers->refSerial.getGameData();
+    const bool receiving = drivers->refSerial.getRefSerialReceivingData();
+
+    uint16_t minLimit = 240;
+    if (receiving && game.gameType == RefSerialData::Rx::GameType::ROBOMASTER_RMUL_3V3 &&
+        (game.gameStage == RefSerialData::Rx::GameStage::INITIALIZATION || game.gameStage == RefSerialData::Rx::GameStage::COUNTDOWN)) {
+        minLimit = INITIAL_POWER_LIMIT_3V3;
+    }
+    uint16_t refereeLimit = robot.chassis.powerConsumptionLimit;
+
+    if constexpr (NO_REFEREE_POWER_LIMIT > 0) {
+        // Other referee messages can keep arriving after robot status stops.
+        const bool fresh = receiving && tap::arch::clock::getTimeMilliseconds() - robot.robotDataReceivedTimestamp < REFEREE_POWER_LIMIT_TIMEOUT_MS;
+        if (!fresh) minLimit = std::min(minLimit, NO_REFEREE_POWER_LIMIT);
+        // Never pass 0 W on: with no solution at rest, the limiter leaves torque unlimited.
+        if (refereeLimit == 0) refereeLimit = NO_REFEREE_POWER_LIMIT;
+    }
+    powerLimit = std::min(minLimit, refereeLimit);
 }
 
 void DrivetrainSubsystem::setTargetTranslation(Pose2d drive, [[maybe_unused]] bool shouldBoost) {

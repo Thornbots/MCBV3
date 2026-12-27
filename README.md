@@ -510,6 +510,26 @@ DWT busy wait spent the whole guard repeatedly reading a peripheral register
 in Renode. The following remote-disconnected guard and IMU calibration still
 execute normally; no simulator hook skips firmware initialization.
 
+### Chassis power limit
+
+`DrivetrainSubsystem` follows the referee's live chassis limit (robot status, 10 Hz).
+Sentry limits are from the
+[Season 2 Events Manual V1.0](https://files.arc-robotics.org/rules/2027/v1.0/2027_ARCC_Events_Manual.pdf):
+
+| Situation | Sentry limit |
+| --- | --- |
+| 3v3, referee initialization and countdown | Live limit, at most 80 W (Table 3-4) |
+| 3v3, any other stage | Live limit |
+| Sentry Tournament or any other game type | Live limit at every stage; 120 W expected (Table 5-2) |
+| Live limit is 0 W, or never received | 80 W |
+| No robot status for 1 s | Last limit, at most 80 W |
+
+ARC has not published which game type the Sentry Tournament sends, so no code selects
+120 W. If the referee reports it as 3v3, the sentry is held to 80 W until the game starts.
+
+The manual drive boost adds 20 W only while the 60 J buffer is above 30 J, and 10 W
+comes off at 15 J or less. `AutoDriveCommand` never boosts and drops 10 W at 10 J or less.
+
 ### UART receive mailboxes
 
 `JetsonSubsystem::receiveMessage` keeps one latest-value mailbox each for
