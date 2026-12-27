@@ -6,6 +6,8 @@
 #include "modm/math/geometry/angle.hpp"
 #include "modm/processing/protothread/protothread.hpp"
 
+#include "I2cTimeouts.hpp"
+
 namespace communication {
 template <class I2cMaster>
 class MT6701 : public modm::I2cDevice<I2cMaster, 1>, public modm::pt::Protothread {
@@ -70,8 +72,9 @@ public:
     void setAngleInvertedTrue() { angleInverted = true; }
     void setAngleInvertedFalse() { angleInverted = false; }
 
+    static constexpr uint32_t TRANSACTION_TIMEOUT_MS = ENCODER_READ_TIMEOUT_MS;
+
 private:
-    static constexpr uint32_t TRANSACTION_TIMEOUT_MS = 10;
     uint32_t waitSinceMs = 0;
     bool expired() const {
         return static_cast<uint32_t>(tap::arch::clock::getTimeMilliseconds() - waitSinceMs) >=
