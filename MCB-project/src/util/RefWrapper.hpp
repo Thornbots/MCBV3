@@ -11,7 +11,7 @@ RefWrapper(tap::Drivers* drivers) : drivers(drivers){}
 
 //returns true if we have the ref uart and we are in a match.
 bool inGame(){
-    return getGameStage()==RefSerialData::Rx::GameStage::IN_GAME;
+    return drivers->refSerial.getRefSerialReceivingData() && getGameStage()==RefSerialData::Rx::GameStage::IN_GAME;
 }
 
 bool inInitialization(){
@@ -32,14 +32,6 @@ bool isInPrematch(){
 
 bool connectedToServer() {
     return drivers->refSerial.getRefSerialReceivingData() && drivers->refSerial.getGameData().gameType!=RefSerialData::Rx::GameType::UNKNOWN;
-}
-
-float getPowerLimit(){
-    uint16_t minLimit = 240;
-    if (isBeforeGame()) {
-        minLimit = INITIAL_POWER_LIMIT_3V3;
-    }
-    return std::min(minLimit, drivers->refSerial.getRobotData().chassis.powerConsumptionLimit);
 }
 
 bool refPoweringIndex() {
@@ -87,8 +79,10 @@ uint16_t getBlueEngineerHp(){
     return drivers->refSerial.getRobotData().allRobotHp.blue.engineer2;
 }
 
+// Keeps the last team if the ref uart drops: the robot ID stays too, so a false
+// here would tell the Jetson that a blue robot is red.
 bool isBlue(){
-    return drivers->refSerial.isBlueTeam(drivers->refSerial.getRobotData().robotId) && drivers->refSerial.getRefSerialReceivingData();
+    return drivers->refSerial.isBlueTeam(drivers->refSerial.getRobotData().robotId);
 }
 
 bool is1v1(){
@@ -171,6 +165,5 @@ int16_t getBulletsRemaining42(){
 
 private:
 
-static constexpr float INITIAL_POWER_LIMIT_3V3=45;
 tap::Drivers* drivers;
 };
