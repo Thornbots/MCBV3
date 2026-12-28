@@ -30,8 +30,7 @@ public:
     }
 
     void update() {
-        float imu = drivers->bmi088.getYaw();
-        // if the gimbal compared to the drivetrain (from the encoder) is facing forward, heading would be 360, if facing right, heading would be 90
+        const float headWorldYaw = drivers->bmi088.getYaw();  // radians
 
         // update/clear old hits
         bool allSlotsUnused = true;
@@ -51,7 +50,7 @@ public:
                 // don't get to reclaim slot, update rotation
                 allSlotsUnused = false;
 
-                updateRing(i, imu);
+                updateRing(i, headWorldYaw);
             }
         }
 
@@ -62,11 +61,11 @@ public:
         if (drivers->hitTracker.didHitThisControlCycle()) {
             // took some sort of damage and we think we took panel damage
 
-            hitOrientations[nextIndex] = drivers->hitTracker.getHitOrientation() / PI * 180.0;
+            hitOrientations[nextIndex] = drivers->hitTracker.getHitOrientation();
             rings[nextIndex].show();
             expirationTimeouts[nextIndex].restart(RECENT_TIME + EXPIRATION_TIME);
             rings[nextIndex].color = UISubsystem::Color::WHITE;
-            updateRing(nextIndex, imu);
+            updateRing(nextIndex, headWorldYaw);
 
             // get the next index
             nextIndex++;
@@ -104,15 +103,13 @@ private:
     int nextIndex = 0;
     tap::arch::MilliTimeout expirationTimeouts[NUM_HISTORY];  // for knowing how old a hit is, stopped if not hit recently
 
-    // need to know which orientation (compared to gimbal) we got hit.
-    // This is a combination of which panel got hit and what angle the drivetrain is at (compared to gimbal)
+    // World yaw of each hit in radians, from HitTracker: which panel got hit and where the chassis pointed.
     float hitOrientations[NUM_HISTORY];
 
     // once we know what direction we hit in, we no longer care about the drivetrain spinning (encoder)
     // we just need to know if the head moved in space (imu)
-    void updateRing(int i, float imu) {
-        rings[i].startAngle = static_cast<uint16_t>(3 * 360 + imu - hitOrientations[i] - ARC_LEN / 2);
-        UISubsystem::fixAngle(&rings[i].startAngle);
+    void updateRing(int i, float headWorldYaw) {
+        rings[i].startAngle = hit_orientation::ringStartDegrees(hitOrientations[i], headWorldYaw, ARC_LEN);
         rings[i].endAngle = rings[i].startAngle + ARC_LEN;
     }
 };
