@@ -84,7 +84,6 @@ public:
     }
 
     bool rescheduleMoveJoystick = false;
-    bool rescheduleMoveKeyboard = false;
 
     bool rescheduleLookJoystick = false;
     bool rescheduleLookJoystickOffset = false;
@@ -98,7 +97,6 @@ public:
         }
 
         rescheduleMoveJoystick = drivetrain.isInControllerMode;  // drivetrainFollowJoystick
-        rescheduleMoveKeyboard = drivetrain.isInKeyboardMode;    // drivetrainFollowKeyboard
 
         rescheduleLookJoystick = drivers->commandScheduler.isCommandScheduled(&lookJoystick);
         rescheduleLookJoystickOffset = drivers->commandScheduler.isCommandScheduled(&lookJoystickOffset);
@@ -125,13 +123,15 @@ public:
         // Need to find a better way to do this, like saving a reference
         // to the currently running command, and rescheduling it here.
         // But I don't know how to get the currently running command on a subsystem.
-        if (rescheduleMoveJoystick) drivers->commandScheduler.addCommand(&drivetrainFollowJoystick);
-        if (rescheduleMoveKeyboard) drivers->commandScheduler.addCommand(&drivetrainFollowKeyboard);
+        // Keyboard drive is the fallback; it must not replace the controller drive the driver was using.
+        if (rescheduleMoveJoystick)
+            drivers->commandScheduler.addCommand(&drivetrainFollowJoystick);
+        else
+            drivers->commandScheduler.addCommand(&drivetrainFollowKeyboard);
 
         if (rescheduleLookJoystick) drivers->commandScheduler.addCommand(&lookJoystick);
         if (rescheduleLookJoystickOffset) drivers->commandScheduler.addCommand(&lookJoystickOffset);
         if (rescheduleLookMouse) drivers->commandScheduler.addCommand(&lookMouse);
-        drivers->commandScheduler.addCommand(&drivetrainFollowKeyboard);
         drivers->commandScheduler.addCommand(&indexerIdle);
         update();
     }

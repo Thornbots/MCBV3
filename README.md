@@ -282,6 +282,15 @@ UART payload or board input binding. The hardware source graph excludes
 control header without `MCB_HOSTED`. The [sim MMM suite](../../sim/README.md#run-the-tests)
 exercises the compiled executable against the real Jetson node and save service.
 
+## IMU recalibration from the controller
+
+On the hero, standard and sentry, put the left switch down (offset joystick look)
+and hold the right stick down past `PITCH_RECAL_THRESHOLD` for `RECAL_HOLD_TIME`
+(both in `GimbalSubsystemConstants.hpp`). The robot stops for 6 s, recalibrates,
+then resumes the look and the controller or keyboard drive in use before; a
+controller drive resumes as `drivetrainFollowJoystick`. Leaving offset look
+cancels an unfinished hold, and one hold recalibrates once.
+
 ## Automatic indexer recovery
 
 Automatic aiming returns its indexer to idle when referee state allows shooting,
@@ -329,11 +338,18 @@ by default; `compiler-suffix=-14` selects GCC 14 explicitly.
 The `engineer` target (formerly `oldinfantry` / `oldstandard`) is excluded:
 its indexer homing offset and power limiter torque scaling are missing. Restore measured calibration values before
 enabling that target in CI. Build selection now uses `robot=engineer` (or
-`ENGINEER`); the old target names are rejected. Its hardware lives in
-`src/robots/engineer/EngineerHardware.hpp` and it retains the shared infantry
-controls and legacy tuning pending calibration. An omitted `robot` still selects
-this target, so specify `robot=sentry`, `robot=infantry`, or `robot=hero`
-for a calibrated build.
+`ENGINEER`); the old target names are rejected. The target selects
+`InfantryControl`, which instantiates `InfantryHardware`. The separate
+`EngineerHardware.hpp` lists legacy assignments. An omitted `robot` still
+selects engineer, so specify `robot=sentry`, `robot=infantry`, or `robot=hero`
+for a calibrated board build. The hosted harness instantiates `SentryControl`
+and exercises its hardware and commands.
+
+`src/robots/engineer/ArmCadTravel.hpp` checks modeled travel for the three
+bounded arm revolutes in CAD joint-frame radians. The package unit runner
+tests this helper without scheduling the engineer target. Actuator mapping,
+homing, and physical soft limits need hardware calibration before this code
+can be used in a motor command path.
 
 `main` preserves its regenerated Taproot IMU API in radians and radians per
 second. The hosted fixture uses the same units. Its referee schema uses the

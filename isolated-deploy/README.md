@@ -32,13 +32,14 @@
 GitHub Actions' "Firmware build and tests" workflow
 ([`firmware.yml`](../.github/workflows/firmware.yml)) uploads one release ELF
 per robot and sysid mode, named `firmware-<robot>-<sysid>`, from pushes to
-`main`/`nightly` and pull requests into `main`; see
+`main`, pull requests into `main` and manual or
+[nightly-job](../../../docs/CI.md#nightly-tests) dispatches; see
 [CI](../README.md#continuous-integration). Each artifact holds only
 `MCB-project.elf`. Download it from the run's page under the repo's Actions
 tab, or with the GitHub CLI:
 
 ```
-gh run list -R Thornbots/MCBV3 -w firmware.yml -b nightly -e push -s success -L 1
+gh run list -R Thornbots/MCBV3 -w firmware.yml -b nightly -e workflow_dispatch -s success -L 1
 gh run download <run-id> -R Thornbots/MCBV3 -n firmware-sentry-none
 ```
 

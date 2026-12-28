@@ -57,7 +57,13 @@ void JoystickMoveCommand::executeWith(src::Drivers* drivers, GimbalSubsystem* gi
     }
 }
 
-void JoystickMoveCommand::end(bool) {}
+void JoystickMoveCommand::end(bool) {
+    // An unfinished hold must not keep counting while another command has the gimbal. A hold that
+    // already fired stays latched, so a stick still held on return does not fire it again.
+    for (auto* hold : {&downForRecalTimeout, &upForMappingTimeout}) {
+        if (!hold->isExpired() || hold->execute()) hold->stop();
+    }
+}
 
 bool JoystickMoveCommand::isFinished(void) const { return !drivers->remote.isConnected(); }
 }  // namespace commands
