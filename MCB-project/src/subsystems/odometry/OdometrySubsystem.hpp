@@ -6,29 +6,27 @@
 #include "tap/board/board.hpp"
 #include "tap/communication/sensors/buzzer/buzzer.hpp"
 #include "tap/communication/serial/remote.hpp"
-#include "tap/control/subsystem.hpp"
-#include "tap/motor/dji_motor.hpp"
 
-#include "controllers/OdoController.hpp"
+#include "tap/control/subsystem.hpp"
+
+#include "DrivetrainOdometry.hpp"
+
 #include "drivers.hpp"
 #include "util/Vector2d.hpp"
 
-
+#include "OdometrySubsystem.hpp"
 
 
 namespace subsystems
 {
+using subsystems::GimbalSubsystem;
 
 class OdometrySubsystem : public tap::control::Subsystem
 {
 
 private:  // Private Variables
     src::Drivers* drivers;
-    tap::motor::DjiMotor* motorOdo;
 
-    OdoController odoController;  // default constructor
-
-    float odoMotorVoltage, driveTrainEncoder, odoEncoderCache, driveTrainAngularVelocity, odoAngleRelativeWorld, odoAngularVelocity;
 
     static constexpr float targetOdoAngleWorld = 0;
     
@@ -36,6 +34,8 @@ private:  // Private Variables
     float offsetX = 0.0f;
     float offsetY = 0.0f;
 
+
+    
     bool navigationLocalized = false;
     Vector2d aimPosition{0.0f, 0.0f};
     Vector2d lastPodPosition{0.0f, 0.0f};
@@ -45,12 +45,38 @@ private:  // Private Variables
     std::uniform_int_distribution<int> distOdo;
     Vector2d odoOffset = Vector2d(0, 0);
 
-public:  // Public Methods
-    OdometrySubsystem(src::Drivers* drivers, tap::motor::DjiMotor* odo);
+    // for Point Forwards Command
+    float odoAngleRelativeWorld, odoVelRelativeWorld;
 
-    //~OdometrySubsystem() {}  // Intentionally left blank
+
+    bool updateAimPosition();
+
+
+
+    
+
+public:  // Public Methods
+    OdometryUnit* odoUnit;
+    GimbalSubsystem* gimbal;
+
+    OdometrySubsystem(src::Drivers* drivers, OdometryUnit* odoUnit, GimbalSubsystem* gimbal);
+
 
     void initialize();
+
+    // getX/getY include the navigation offset replaced by relocalizeTo. Raw
+    // getAimX/getAimY are the field-aligned pod coordinates sent in POSE.
+    // Team selection initializes the raw field origin and startup heading.
+
+
+    void refresh() override;
+
+    /*
+    * tells the motor to move the odometry to its specified angle calculated in update();
+    */
+
+
+
 
     // getX/getY include the navigation offset replaced by relocalizeTo. Raw
     // getAimX/getAimY are the field-aligned pod coordinates sent in POSE.
@@ -66,8 +92,6 @@ public:  // Public Methods
     float getAimX();
     float getAimY();
     
-    float getXVel();
-    float getYVel();
 
     // sets the offsets so that if the odo pods don't move after you call this, getX and getY return newX and newY
     bool relocalizeTo(float newX, float newY);
@@ -81,27 +105,15 @@ public:  // Public Methods
     // Field yaw of the heading at power-on (the pods' and IMU's zero): PI/2 both teams.
     float getStartYaw();
 
-    void refresh() override;
 
-    /*
-     * tells the motor to move the odometry to its specified angle calculated in update();
-     */
-    void updateMotor(float targetOdo, float odoAngleRelativeWorld, float odoVelRelativeWorld, float driveTrainAngularVelocity);
+    void pointForwards();
 
-    void stopMotors();
 
-    float getOdoEncoderValue();
-
-    float getOdoVel();
-
-private:  // Private Methods
-    bool updateAimPosition();
-    int getOdoVoltage(float driveTrainAngularVelocity, float odoAngleRelativeWorld, float odoAngularVelocity, float desiredAngleWorld, float inputVel, float dt);
-
-    // gets the actual encoder value x. doesn't change after relocalize
-    float getRawX();
-    // gets the actual encoder value y. doesn't change after relocalize
-    float getRawY();
-
+    float getXVel();
+    float getYVel();
+   
 };
+
+
+
 }  // namespace subsystems
