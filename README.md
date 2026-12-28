@@ -282,6 +282,15 @@ UART payload or board input binding. The hardware source graph excludes
 control header without `MCB_HOSTED`. The [sim MMM suite](../../sim/README.md#run-the-tests)
 exercises the compiled executable against the real Jetson node and save service.
 
+## IMU recalibration from the controller
+
+On the hero, standard and sentry, put the left switch down (offset joystick look)
+and hold the right stick down past `PITCH_RECAL_THRESHOLD` for `RECAL_HOLD_TIME`
+(both in `GimbalSubsystemConstants.hpp`). The robot stops for 6 s, recalibrates,
+then resumes the look and the controller or keyboard drive in use before; a
+controller drive resumes as `drivetrainFollowJoystick`. Leaving offset look
+cancels an unfinished hold, and one hold recalibrates once.
+
 ## Automatic indexer recovery
 
 Automatic aiming returns its indexer to idle when referee state allows shooting,
