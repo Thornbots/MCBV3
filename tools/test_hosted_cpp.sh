@@ -29,4 +29,37 @@ done
     -lgtest_main -lgtest -pthread -o build/unit-tests/firmware-regression-tests
 build/unit-tests/firmware-regression-tests "$@"
 
+# The hosted firmware is sentry-only (src/hosted/main.cpp), so build each robot's
+# controls from source to check what they restore after an IMU recalibration.
+sources=()
+for source in src/**/*.cpp; do
+    case "$source" in
+        src/main.cpp|src/hosted/main.cpp|src/platform/*) continue ;;
+    esac
+    sources+=("$source")
+done
+for robot in SENTRY HERO INFANTRY; do
+    robot_flags=("-D$robot")
+    if [[ "$robot" == HERO ]]; then robot_flags+=(-include test/HostedHeroBeamPin.hpp); fi
+    objdir="build/unit-tests/recal-$robot"
+    rm -rf "$objdir"
+    mkdir -p "$objdir"
+    robot_sources=()
+    for source in "${sources[@]}"; do
+        if [[ "$source" == */HeroIndexerSubsystem.cpp && "$robot" != HERO ]]; then continue; fi
+        robot_sources+=("$source")
+    done
+    printf '%s\n' "${robot_sources[@]}" test/ImuRecalResumeTest.cpp | xargs -P "${JOBS:-2}" -I{} bash -c '
+        source=$1; objdir=$2; shift 2
+        "$@" -c "$source" -o "$objdir/${source//\//_}.o"' _ {} "$objdir" \
+        "${CXX:-g++}" -std=c++20 -Wall -Wextra -Werror -funsigned-char -funsigned-bitfields \
+        "${robot_flags[@]}" -DPLATFORM_HOSTED -DMCB_HOSTED "${can_health_flags[@]}" \
+        -I. -Isrc -Itaproot/src -Itaproot/sim-modm/hosted-linux/modm/src -Itaproot/modm/src \
+        -Itaproot/modm/ext/cmsis/dsp -Itaproot/modm/ext/cmsis/core
+    "${CXX:-g++}" "$objdir"/*.o build/sim/scons-release/libtaproot.a \
+        build/sim/scons-release/modm/libmodm.a -lgtest_main -lgtest -pthread -o "$objdir/tests"
+    echo "IMU recalibration resume: $robot"
+    "$objdir/tests"
+done
+
 python3 ../tools/test_hosted_handshake.py

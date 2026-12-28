@@ -71,10 +71,11 @@ protected:
         ++hosted::timeMs;
     }
     // Feeds the remote and drains Jetson output every loop of a long hold.
-    void holdRightStick(bool up, uint32_t ms) {
+    void holdRightStick(bool up, uint32_t ms) { holdRightStickAt(up ? 1684 : 1024, ms); }
+    void holdRightStickAt(uint16_t rightVertical, uint32_t ms) {
         uint8_t buffer[4096];
         for (uint32_t i = 0; i < ms; ++i) {
-            connect(false, up ? 1684 : 1024);
+            connect(false, rightVertical);
             tick();
             while (read(sockets[1], buffer, sizeof(buffer)) > 0) {}
         }
@@ -447,6 +448,55 @@ TEST_F(MappingControlTest, RightStickHoldStartsThenSavesOncePerHold) {
     EXPECT_TRUE(drivers.mapping.hasPendingPing());
     EXPECT_EQ(drivers.mapping.getState(), State::Mapping);
     expectRestricted();
+}
+
+TEST_F(MappingControlTest, LeavingOffsetLookCancelsUnfinishedHolds) {
+    constexpr uint16_t down = 364, up = 1684;
+    const auto recalMs = static_cast<uint32_t>(RECAL_HOLD_TIME);
+    const auto mapMs = static_cast<uint32_t>(MAPPING_HOLD_TIME);
+    tick();
+    drivers.commandScheduler.addCommand(&control.lookJoystickOffset);
+    holdRightStickAt(down, recalMs - 10);
+    drivers.commandScheduler.addCommand(&control.lookJoystick);
+    holdRightStickAt(down, recalMs);
+    EXPECT_FALSE(drivers.recal.isForcingRecalibration());
+    drivers.commandScheduler.addCommand(&control.lookJoystickOffset);
+    holdRightStickAt(down, recalMs - 10);
+    EXPECT_FALSE(drivers.recal.isForcingRecalibration());
+    drivers.commandScheduler.addCommand(&control.lookJoystick);
+    drivers.commandScheduler.addCommand(&control.lookJoystickOffset);
+    holdRightStickAt(up, mapMs - 10);
+    drivers.commandScheduler.addCommand(&control.lookJoystick);
+    holdRightStickAt(up, mapMs);
+    drivers.commandScheduler.addCommand(&control.lookJoystickOffset);
+    holdRightStickAt(up, mapMs - 10);
+    EXPECT_EQ(drivers.mapping.getState(), src::MappingMachine::State::Main);
+    EXPECT_FALSE(drivers.recal.isForcingRecalibration());
+    holdRightStickAt(up, 20);
+    EXPECT_EQ(drivers.mapping.getState(), src::MappingMachine::State::Setup);
+}
+
+TEST_F(MappingControlTest, RecalHoldFiresOnceUntilReleased) {
+    constexpr uint16_t down = 364;
+    const auto recalMs = static_cast<uint32_t>(RECAL_HOLD_TIME);
+    tick();
+    drivers.commandScheduler.addCommand(&control.lookJoystickOffset);
+    holdRightStickAt(down, recalMs + 10);
+    ASSERT_TRUE(drivers.recal.isForcingRecalibration());
+    // The state steps main takes between the request and the end of calibration.
+    control.stopForImuRecal();
+    drivers.recal.setIsWaiting();
+    holdRightStickAt(down, 10);
+    drivers.recal.setJustBeforeSecondCalibrating();
+    drivers.recal.setIsSecondCalibrating();
+    drivers.recal.setIsDoneCalibrating();
+    control.resumeAfterImuRecal();
+    ASSERT_TRUE(drivers.commandScheduler.isCommandScheduled(&control.lookJoystickOffset));
+    holdRightStickAt(down, 2 * recalMs);
+    EXPECT_FALSE(drivers.recal.isForcingRecalibration());
+    holdRightStick(false, 1);
+    holdRightStickAt(down, recalMs + 10);
+    EXPECT_TRUE(drivers.recal.isForcingRecalibration());
 }
 
 TEST_F(MappingControlTest, StalePodsLatchStopAndMuteAlarmWhenDisconnected) {
