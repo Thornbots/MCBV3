@@ -620,6 +620,20 @@ chicken mode shook the head at about 9 Hz
 retuning since. `test/GimbalChickenModeTest.cpp` covers the sentry paths. The hosted
 fixture feeds gyro x/y from sim's yaw-link IMU.
 
+### Yaw zero on hero and standard
+
+Only the sentry can measure its head angle. Hero and standard count yaw motor turns from
+wherever the head points when the yaw motor and remote are first both online after the MCB
+boots, so point the head straight ahead before turning the remote on. Drive directions, the
+follow and peek headings, the chassis indicator, the peeking lines, the hit ring and the hit
+bearing sent to the Jetson all use that zero.
+
+After that the count is kept through remote and yaw motor dropouts. Turning the remote off
+and on no longer sets a new zero; restart the MCB with the head straight to do that. If the
+head turns while the yaw motor has no power, the angle is right for up to half a rotor turn
+(4.2°) and otherwise off by whole rotor turns (8.3° each). The head itself is held on the
+IMU, so this angle never moves it.
+
 ### MCBV3 aiming planner
 
 <a id="target-handoff-redesign-proposed-review-before-implementation"></a>

@@ -125,16 +125,23 @@ void GimbalSubsystem::applyYawSetpoint(float changeInTargetYaw, float targetPitc
 float GimbalSubsystem::getPrevTargetPitch() { return prevTargetPitch; }
 
 void GimbalSubsystem::resetEncoderIfGainPower() {
-    if (!motorYaw->isMotorOnline() || !drivers->remote.isConnected()) {
-        // temp standard and hero don't have yaw encoder
+    const bool ready = motorYaw->isMotorOnline() && drivers->remote.isConnected();
+#if defined(HERO) || defined(INFANTRY)
+    // Nothing can measure the head's angle again, so zero only until the robot is first ready to
+    // drive. After that the motor's own turn count outlives a dropout. README.md#yaw-zero-on-hero-and-standard
+    if (yawZeroed) return;
+    yawZeroed = ready;
+#else
+    if (ready) return;
+#endif
+    // temp standard and hero don't have yaw encoder
 #if defined(SENTRY)
-        encoderOffset = drivers->adc1_pa6_read() * (-2 * PI / 4096) + YAW_OFFSET;  // adc read is blocking right now.
+    encoderOffset = drivers->adc1_pa6_read() * (-2 * PI / 4096) + YAW_OFFSET;  // adc read is blocking right now.
 #endif
-        motorYaw->getEncoder()->resetEncoderValue();
+    motorYaw->getEncoder()->resetEncoderValue();
 #ifdef MCB_HOSTED
-        hostedYawRotorBias = 0;
+    hostedYawRotorBias = 0;
 #endif
-    }
 }
 
 void GimbalSubsystem::stopMotors() {

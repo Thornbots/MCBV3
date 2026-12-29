@@ -30,7 +30,8 @@ done
 build/unit-tests/firmware-regression-tests "$@"
 
 # The hosted firmware is sentry-only (src/hosted/main.cpp), so build each robot's
-# controls from source to check what they restore after an IMU recalibration.
+# controls from source to check what they restore after an IMU recalibration and
+# where hero and standard keep yaw zero.
 sources=()
 for source in src/**/*.cpp; do
     case "$source" in
@@ -49,7 +50,7 @@ for robot in SENTRY HERO INFANTRY; do
         if [[ "$source" == */HeroIndexerSubsystem.cpp && "$robot" != HERO ]]; then continue; fi
         robot_sources+=("$source")
     done
-    printf '%s\n' "${robot_sources[@]}" test/ImuRecalResumeTest.cpp | xargs -P "${JOBS:-2}" -I{} bash -c '
+    printf '%s\n' "${robot_sources[@]}" test/ImuRecalResumeTest.cpp test/YawZeroTest.cpp | xargs -P "${JOBS:-2}" -I{} bash -c '
         source=$1; objdir=$2; shift 2
         "$@" -c "$source" -o "$objdir/${source//\//_}.o"' _ {} "$objdir" \
         "${CXX:-g++}" -std=c++20 -Wall -Wextra -Werror -funsigned-char -funsigned-bitfields \
@@ -58,7 +59,7 @@ for robot in SENTRY HERO INFANTRY; do
         -Itaproot/modm/ext/cmsis/dsp -Itaproot/modm/ext/cmsis/core
     "${CXX:-g++}" "$objdir"/*.o build/sim/scons-release/libtaproot.a \
         build/sim/scons-release/modm/libmodm.a -lgtest_main -lgtest -pthread -o "$objdir/tests"
-    echo "IMU recalibration resume: $robot"
+    echo "Per-robot controls: $robot"
     "$objdir/tests"
 done
 
