@@ -480,6 +480,25 @@ Frame conventions and payload semantics are owned by the workspace's
 Deploy matching firmware and Jetson packages together: unchanged payload
 sizes cannot detect a frame-semantic mismatch.
 
+### NAV_GOAL timeout
+
+Once it has a goal, `AutoDriveCommand` keeps driving to it even if NAV_GOALs stop, for
+example because the Jetson or `waypoint_nav` died. `NAV_GOAL_TIMEOUT_MS` in
+[`AutoDriveCommand.hpp`](MCB-project/src/subsystems/jetson/AutoDriveCommand.hpp) makes it
+hold position instead once no goal has arrived for that long, and drive on at the next one.
+It still squares up, and a robot already spinning at its goal keeps spinning. The default,
+0, turns the timeout off until it has run on a robot.
+
+1000 ms is the suggested value. `waypoint_nav` sends every 100 ms and the bridge forwards
+each goal once without retrying, so 1000 ms takes ten goals lost in a row. The faults it
+is for last longer: the bridge reopens a dead port after at least 1 s, and a dead
+`waypoint_nav` restarts after 2 s. These come from the sources; nobody has recorded the
+gaps on a robot yet.
+
+With the timeout on, a robot shoved off the route while `waypoint_nav` restarts stays put.
+Today it finishes the leg on its last goal, which
+[restarting mid-game](../../nav_pkg/README.md#restarting-mid-game) relies on to rejoin.
+
 ### Infantry drivetrain odometry (experimental)
 
 Infantry builds integrate wheel speeds in

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "tap/architecture/clock.hpp"
+
 #include "subsystems/drivetrain/DrivetrainSubsystemConstants.hpp"
 
 namespace commands {
@@ -38,6 +40,7 @@ void AutoDriveCommand::execute() {
         }
         targetPosition = goal;
         hasNavGoal = true;
+        lastGoalMs = tap::arch::clock::getTimeMilliseconds();
     }
     if (!odo->isNavigationLocalized() || !hasNavGoal) {
         travelAligned = false;
@@ -100,7 +103,9 @@ void AutoDriveCommand::execute() {
     if (!wasSpinning || !spinning) sawtoothSpin.reset();
     const float yaw = spinning ? sawtoothSpin.speed(SPIN_VELOCITY)
                                : drivetrain->calculateRotationPID(headingError);
-    if (spinning || !travelAligned) {
+    const bool goalStale = goalTimeoutMs > 0 &&
+        static_cast<uint32_t>(tap::arch::clock::getTimeMilliseconds() - lastGoalMs) > goalTimeoutMs;
+    if (spinning || !travelAligned || goalStale) {
         travelAligned = false;
         drivetrain->resetPositionIntegral();
         drivetrain->setTargetPosition(currentPosition.vec(), currentPosition, Pose2d(0, 0, yaw));
