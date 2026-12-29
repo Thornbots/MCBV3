@@ -5,6 +5,14 @@
 #include "OdometrySubsystemConstants.hpp"
 #include "controllers/OdoController.hpp"
 
+#if defined(odo_sysid)
+#include <random>
+
+// Read these over SWD while the motor shakes. README.md#system-identification
+inline int voltageOdo = 0;
+inline float velocityOdo = 0;
+#endif
+
 namespace subsystems {
 class I2cOdometry : public OdometryUnit
 {
@@ -19,6 +27,10 @@ class I2cOdometry : public OdometryUnit
 
         Vector2d odoOffset = Vector2d(0, 0);
         float encoderOffsetOdo = odo::ODO_OFFSET;
+#if defined(odo_sysid)
+        std::mt19937 gen{std::mt19937::default_seed};
+        std::uniform_int_distribution<int> distOdo{-odo::ODO_DIST_RANGE, odo::ODO_DIST_RANGE};
+#endif
 
     
     public:
