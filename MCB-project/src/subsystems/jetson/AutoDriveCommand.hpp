@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 
 #include "tap/control/command.hpp"
@@ -19,14 +20,21 @@ using subsystems::JetsonSubsystem;
 
 class AutoDriveCommand : public tap::control::Command {
 public:
+    // Hold position when no fresh NAV_GOAL has arrived for this long; the next one resumes
+    // the drive. 0 turns it off. Suggested once tried on a robot: 1000. See
+    // README.md#nav_goal-timeout.
+    static constexpr uint32_t NAV_GOAL_TIMEOUT_MS = 0;
+
     AutoDriveCommand(src::Drivers* drivers, DrivetrainSubsystem* drive, GimbalSubsystem* gimbal,
-                     JetsonSubsystem* jetson, OdometrySubsystem* odo, SawtoothSpinConfig spinConfig = {})
+                     JetsonSubsystem* jetson, OdometrySubsystem* odo, SawtoothSpinConfig spinConfig = {},
+                     uint32_t goalTimeoutMs = NAV_GOAL_TIMEOUT_MS)
         : drivers(drivers),
           jetson(jetson),
           drivetrain(drive),
           gimbal(gimbal),
           odo(odo),
-          sawtoothSpin(spinConfig) {
+          sawtoothSpin(spinConfig),
+          goalTimeoutMs(goalTimeoutMs) {
         addSubsystemRequirement(drive);
     }
 
@@ -62,6 +70,8 @@ private:
     GimbalSubsystem* gimbal;
     OdometrySubsystem* odo;
     SawtoothSpin sawtoothSpin;
+    const uint32_t goalTimeoutMs;
+    uint32_t lastGoalMs = 0;
 
     Vector2d targetPosition;
     std::optional<Vector2d> previousGoal;

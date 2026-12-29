@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <vector>
 #include "subsystems/jetson/AutoDriveCommand.hpp"
 #include "subsystems/odometry/I2cOdometry.hpp"
 #include "subsystems/drivetrain/DrivetrainDriveCommand.hpp"
@@ -83,6 +84,9 @@ protected:
         gimbal.refresh();
         gimbal.clearBuildup();
     }
+
+    std::vector<Pose2d> driveWithGoalGap(AutoDriveCommand& command, uint32_t silentFrom,
+                                         uint32_t resumeAt, uint32_t end);
 
     void yawMotorFeedback(uint16_t rotorTicks) {
         modm::can::Message feedback(hardware.yawMotor.getMotorIdentifier(), 8);
@@ -401,5 +405,104 @@ TEST_F(AutoDriveCommandTest, ManualSawtoothPreservesDirectionAndRestartsAfterYaw
     yawMotorFeedback(0);
     command.execute();
     EXPECT_FLOAT_EQ(spin(), -3.0f);
+}
+
+// Goals at 10 Hz until `silentFrom`, then none until `resumeAt`; one execute per ms.
+// Returns the commanded chassis velocity of every tick.
+std::vector<Pose2d> AutoDriveCommandTest::driveWithGoalGap(
+    AutoDriveCommand& command, uint32_t silentFrom, uint32_t resumeAt, uint32_t end) {
+    odo.relocalizeTo(-5.25f, -0.635f);
+    command.initialize();
+    std::vector<Pose2d> commanded;
+    const uint32_t start = hosted::timeMs;
+    for (uint32_t t = 0; t < end; ++t) {
+        hosted::timeMs = start + t;
+        if (t % 100 == 0 && (t < silentFrom || t >= resumeAt)) goal(-2.40f, -0.635f);
+        command.execute();
+        commanded.push_back(drive.getHostedTargetVelocity());
+    }
+    return commanded;
+}
+
+// Issue #188: with the timeout off (the default), a dead route node leaves the sentry driving.
+TEST_F(AutoDriveCommandTest, DefaultKeepsDrivingToTheLastGoalAfterGoalsStop) {
+    ASSERT_EQ(AutoDriveCommand::NAV_GOAL_TIMEOUT_MS, 0U);
+    subsystems::JetsonSubsystem jetson(&drivers, &gimbal, &odo);
+    AutoDriveCommand silent(&drivers, &drive, &gimbal, &jetson, &odo);
+    const auto withoutGoals = driveWithGoalGap(silent, 1, 60000, 60000);
+    EXPECT_GT(withoutGoals.back().magnitude(), 1.0f);
+    AutoDriveCommand steady(&drivers, &drive, &gimbal, &jetson, &odo);
+    const auto withGoals = driveWithGoalGap(steady, 60000, 60000, 60000);
+    for (size_t i = 0; i < withGoals.size(); ++i) {
+        ASSERT_EQ(withoutGoals[i].getX(), withGoals[i].getX()) << i;
+        ASSERT_EQ(withoutGoals[i].getY(), withGoals[i].getY()) << i;
+        ASSERT_EQ(withoutGoals[i].getRotation(), withGoals[i].getRotation()) << i;
+    }
+}
+
+TEST_F(AutoDriveCommandTest, GoalTimeoutStopsTranslationAndTheNextGoalResumesIt) {
+    subsystems::JetsonSubsystem jetson(&drivers, &gimbal, &odo);
+    AutoDriveCommand command(&drivers, &drive, &gimbal, &jetson, &odo, {}, 1000);
+    // The last goal before the gap arrives at 500 ms.
+    const auto commanded = driveWithGoalGap(command, 501, 4000, 4200);
+    EXPECT_GT(commanded[1500].magnitude(), 1.0f) << "exactly the timeout is still fresh";
+    for (size_t i = 1501; i < 4000; ++i) {
+        ASSERT_EQ(commanded[i].magnitude(), 0) << i;
+        ASSERT_LT(std::abs(commanded[i].getRotation()), 1.0f) << i << ": hold the heading, do not spin";
+    }
+    EXPECT_GT(commanded[4000].magnitude(), 1.0f);
+    EXPECT_GT(commanded.back().magnitude(), 1.0f);
+}
+
+TEST_F(AutoDriveCommandTest, GapsShorterThanTheGoalTimeoutChangeNothing) {
+    subsystems::JetsonSubsystem jetson(&drivers, &gimbal, &odo);
+    AutoDriveCommand steady(&drivers, &drive, &gimbal, &jetson, &odo, {}, 1000);
+    const auto expected = driveWithGoalGap(steady, 3000, 3000, 3000);
+    AutoDriveCommand gappy(&drivers, &drive, &gimbal, &jetson, &odo, {}, 1000);
+    const auto commanded = driveWithGoalGap(gappy, 501, 1500, 3000);  // nine goals lost
+    for (size_t i = 0; i < expected.size(); ++i) {
+        ASSERT_EQ(commanded[i].getX(), expected[i].getX()) << i;
+        ASSERT_EQ(commanded[i].getY(), expected[i].getY()) << i;
+        ASSERT_EQ(commanded[i].getRotation(), expected[i].getRotation()) << i;
+        ASSERT_GT(commanded[i].magnitude(), 0) << i;
+    }
+}
+
+TEST_F(AutoDriveCommandTest, GoalTimeoutKeepsAnArrivedSpinButNeverChasesAStaleGoal) {
+    subsystems::JetsonSubsystem jetson(&drivers, &gimbal, &odo);
+    AutoDriveCommand command(&drivers, &drive, &gimbal, &jetson, &odo, {}, 1000);
+    command.initialize();
+    odo.relocalizeTo(-2.40f, -0.635f);
+    goal(-2.40f, -0.635f);
+    command.execute();
+    ASSERT_GT(spin(), 1.0f);
+    hosted::timeMs += 5000;
+    command.execute();
+    EXPECT_GT(spin(), 1.0f);
+    EXPECT_FLOAT_EQ(translation(), 0);
+
+    odo.relocalizeTo(-2.90f, -0.635f);  // shoved out of the spin radius
+    command.execute();
+    EXPECT_FLOAT_EQ(translation(), 0);
+    EXPECT_LT(std::abs(spin()), 1.0f);
+    goal(-2.40f, -0.635f);
+    command.execute();
+    EXPECT_GT(translation(), 0);
+}
+
+TEST_F(AutoDriveCommandTest, GoalTimeoutSurvivesTheClockRollover) {
+    subsystems::JetsonSubsystem jetson(&drivers, &gimbal, &odo);
+    AutoDriveCommand command(&drivers, &drive, &gimbal, &jetson, &odo, {}, 1000);
+    command.initialize();
+    odo.relocalizeTo(-5.25f, -0.635f);
+    hosted::timeMs = std::numeric_limits<uint32_t>::max() - 499;
+    goal(-2.40f, -0.635f);
+    command.execute();
+    hosted::timeMs = 500;  // 1000 ms later
+    command.execute();
+    EXPECT_GT(translation(), 0);
+    hosted::timeMs = 501;
+    command.execute();
+    EXPECT_FLOAT_EQ(translation(), 0);
 }
 }  // namespace commands
