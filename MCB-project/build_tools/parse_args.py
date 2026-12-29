@@ -15,6 +15,7 @@
 # You should have received a copy of the GNU General Public License
 # along with MCB.  If not, see <https://www.gnu.org/licenses/>.
 
+from SCons.Errors import UserError
 from SCons.Script import *
 from . import extract_robot_type
 
@@ -30,7 +31,9 @@ VALID_PROFILING_TYPES               = ["true", "false"]
 SYS_ID_DEFINES                      = {"none": "no_sysid",
                                        "dt": "drivetrain_sysid",
                                        "yaw": "yaw_sysid",
-                                       "odo": "odom_sysid"}
+                                       "odo": "odo_sysid"}
+# Modes that need hardware only some robots have; every other mode builds for every robot.
+SYS_ID_ROBOTS                       = {"odo": ["SENTRY"]}
 
 ROBOT_TYPE_DEFINES                  = {"engineer": "ENGINEER",
                                        "ENGINEER": "ENGINEER",
@@ -44,7 +47,7 @@ ROBOT_TYPE_DEFINES                  = {"engineer": "ENGINEER",
                                        "SENTRY": "SENTRY"}
 #===================================================================
 
-USAGE = "Usage: scons <target> [profile=<debug|release|fast>] [robot=<ROBOT_TYPE>] [profiling=<true|false>] [sysid=<true|false>]\n\
+USAGE = "Usage: scons <target> [profile=<debug|release|fast>] [robot=<ROBOT_TYPE>] [profiling=<true|false>] [sysid=<none|dt|yaw|odo>]\n\
     \"<target>\" is one of:\n\
         - \"build\": build all code for the hardware platform.\n\
         - \"run\": build all code for the hardware platform, and deploy it to the board via a connected ST-Link.\n\
@@ -56,7 +59,7 @@ USAGE = "Usage: scons <target> [profile=<debug|release|fast>] [robot=<ROBOT_TYPE
     \"robot=<ROBOT_TYPE>\" is an optional argument that can override whatever robot type has been specified in robot_type.hpp.\n\
         - <ROBOT_TYPE> has a few aliases but will be one of the following:\n\
             - ENGINEER, INFANTRY, HERO, SENTRY.\n\
-        - \"sysid\" lets you run sysid stuff yay"
+    \"sysid=<none|dt|yaw|odo>\" builds system identification firmware that shakes one motor group. See README.md, System identification."
 
 
 def parse_args():
@@ -103,7 +106,7 @@ def parse_args():
         print(f"          !!!IMPORTANT!!!: Running SYS_ID on {SYS_ID_DEFINES[sysid]}")
 
     elif sysid != None:
-        raise Exception("You specified an invalid sysid type.\n" + USAGE)
+        raise UserError(f"sysid={sysid} is not a system identification mode; use one of: {', '.join(SYS_ID_DEFINES)}")
     else: #nothing defined so do none
         args["SYS_ID"] = SYS_ID_DEFINES["none"]
 
@@ -123,6 +126,9 @@ def parse_args():
         print( "======================================================================================")
         print(f"          !!!WARNING!!!: No robot type was specified, defaulting to ENGINEER          ")
         args["ROBOT_TYPE"] = ROBOT_TYPE_DEFINES["ENGINEER"]
+
+    if args["ROBOT_TYPE"] not in SYS_ID_ROBOTS.get(sysid, [args["ROBOT_TYPE"]]):
+        raise UserError(f"sysid={sysid} does not apply to {args['ROBOT_TYPE']}, only to: {', '.join(SYS_ID_ROBOTS[sysid])}")
 
     print( "======================================================================================")
 #=================================================================================================================

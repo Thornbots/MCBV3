@@ -29,6 +29,20 @@ done
     -lgtest_main -lgtest -pthread -o build/unit-tests/firmware-regression-tests
 build/unit-tests/firmware-regression-tests "$@"
 
+# sysid=odo changes only these sources, so the sentry's other objects are reused.
+sysid_objects=()
+for object in "${objects[@]}"; do
+    [[ "$object" == */DrivetrainSubsystem.o ]] || sysid_objects+=("$object")
+done
+"${CXX:-g++}" -std=c++20 -Wall -Wextra -Werror -funsigned-char -funsigned-bitfields \
+    -DSENTRY -Dodo_sysid -DPLATFORM_HOSTED -DMCB_HOSTED "${can_health_flags[@]}" \
+    -I. -Isrc -Itaproot/src -Itaproot/sim-modm/hosted-linux/modm/src -Itaproot/modm/src \
+    -Itaproot/modm/ext/cmsis/dsp -Itaproot/modm/ext/cmsis/core \
+    test/SysidOdoTest.cpp src/subsystems/drivetrain/DrivetrainSubsystem.cpp "${sysid_objects[@]}" \
+    build/sim/scons-release/libtaproot.a build/sim/scons-release/modm/libmodm.a \
+    -lgtest_main -lgtest -pthread -o build/unit-tests/sysid-odo-tests
+build/unit-tests/sysid-odo-tests
+
 # The hosted firmware is sentry-only (src/hosted/main.cpp), so build each robot's
 # controls from source to check what they restore after an IMU recalibration.
 sources=()

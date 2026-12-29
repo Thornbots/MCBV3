@@ -31,7 +31,7 @@
 
 GitHub Actions' "Firmware build and tests" workflow
 ([`firmware.yml`](../.github/workflows/firmware.yml)) uploads one release ELF
-per robot and sysid mode, named `firmware-<robot>-<sysid>`, from pushes to
+per robot and [sysid mode](../README.md#system-identification), named `firmware-<robot>-<sysid>`, from pushes to
 `main`, pull requests into `main` and manual or
 [nightly-job](../../../docs/CI.md#nightly-tests) dispatches; see
 [CI](../README.md#continuous-integration). Each artifact holds only

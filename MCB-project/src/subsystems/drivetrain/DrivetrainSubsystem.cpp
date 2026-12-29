@@ -94,7 +94,7 @@ void DrivetrainSubsystem::setTargetTranslation(Pose2d drive, [[maybe_unused]] bo
     motor2Vel = motorVel[1];
     motor3Vel = motorVel[2];
     motor4Vel = motorVel[3];
-#elif defined(yaw_sysid)
+#elif defined(yaw_sysid) || defined(odo_sysid)
 
     for (int i = 0; i < 4; i++) motorCurrent[i] = 0;
 
@@ -111,10 +111,15 @@ void DrivetrainSubsystem::setTargetTranslation(Pose2d drive, [[maybe_unused]] bo
     }
 }
 
-void DrivetrainSubsystem::setTargetPosition(Vector2d targetPosition, Pose2d currentPosition, Pose2d inputVelocity) {
+void DrivetrainSubsystem::setTargetPosition([[maybe_unused]] Vector2d targetPosition, [[maybe_unused]] Pose2d currentPosition, [[maybe_unused]] Pose2d inputVelocity) {
+#if defined(odo_sysid)
+    // The pods turn with the motor being shaken, so the position to follow is wrong.
+    for (int i = 0; i < 4; i++) motorCurrent[i] = 0;
+#else
     throttle = (drivers->refWrapper.getPowerBuffer() <= 10) ? 10.0f : 0.0f;
 
     controller.followPosition(targetPosition, currentPosition, inputVelocity, powerLimit - throttle, imuAngle, motorVel, motorCurrent);
+#endif
 
     for (int i = 0; i < 4; i++) {
         float adjustedCurrent = std::clamp(motorCurrent[i], -20.0f, 20.0f) * 819.2f;

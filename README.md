@@ -56,6 +56,24 @@ scons run robot=<ROBOT_TYPE> sysid=<SYSID_TYPE>
 
 These arguments will work for `scons build` too!
 
+### System identification
+
+`sysid` builds firmware that drives one motor group with a test signal, so its voltage and
+velocity can be recorded over SWD (for example in Ozone) and fitted. Never use these builds
+in a match. Any other mode, or a mode the robot has no motor for, stops the build.
+
+| `sysid=` | Robots | Shaken | Held at zero | Read over SWD |
+| --- | --- | --- | --- | --- |
+| `none` (default) | all | nothing: normal firmware | | |
+| `dt` | all | wheels, a slow current ramp, in manual drive | yaw, pitch, odometry motor | `current`, `motor1Vel` to `motor4Vel` |
+| `yaw` | all | yaw motor, random every 1 ms, while a look command runs | wheels in manual drive | `voltage`, `velocity` |
+| `odo` | sentry | odometry pod motor, random every 1 ms, once the right switch selects a drive mode | wheels | `voltageOdo`, `velocityOdo` |
+
+In `odo` the pods turn at random, so POSE and the navigation position are wrong; the wheels
+get no current in any drive mode. `voltageOdo` is the raw motor command, at most ±18000, and
+`velocityOdo` the pod mount's world yaw rate in rad/s. `tools/test_sysid_modes.py` checks
+that every mode in this table changes the firmware.
+
 In the VS Code dev container (Linux host), `Ctrl+Shift+B` runs `scons run` for the
 robot selected as the C/C++ configuration in the status bar. The container matches CI's
 toolchain and sees the host's USB debug probe; plug the probe in before flashing.
@@ -308,7 +326,8 @@ modeled exits are documented at [sim](../../sim/README.md#type-c-board-execution
 ## Continuous integration
 
 GitHub Actions compiles ARM firmware for `infantry`, `hero`, and `sentry`
-on `main` pushes and pull requests into `main`, including all four system identification modes.
+on `main` pushes and pull requests into `main`, in every
+[system identification mode](#system-identification) each robot has.
 `nightly` runs no CI on pushes or pull requests: run the checks in
 [CI](../../docs/CI.md#local-checks-for-prs-into-nightly) locally first, and the
 [nightly tests](../../docs/CI.md#nightly-tests) cover its hosted firmware build. Each build uploads its ELF file for
