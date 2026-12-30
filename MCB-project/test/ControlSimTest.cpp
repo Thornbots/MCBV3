@@ -112,6 +112,28 @@ TEST(ControlSimLimits, YawLimitsRejectTheGainsThatShook) {
     }
 }
 
+// Mean parked pitch over the plants, deg nose-down of the setpoint, approached from both sides.
+double parkedSag(const LoopConfig& c) {
+    double sum = 0;
+    int n = 0;
+    for (const PlantParams& p : plants()) {
+        for (double from : {-0.1, 0.1}) {
+            const Trace t = run(p, c, 4, [from](double s) { Drive d; d.pitch = s < 1.5 ? from : 0; return d; });
+            sum += mean(slice(t.posePitch, t.posePitch.size() - 400, t.posePitch.size()));
+            ++n;
+        }
+    }
+    return sum / n;
+}
+// SHOT_PITCH_DOWN_BIAS moves every shot by whatever the head sags, so it is only right for
+// one set of gains. The robot sagged 1.02-1.12 deg with the old ones (RobotData.hpp).
+TEST(ControlSimLimits, HeadParksWhereTheShotBiasAssumes) {
+    const double before = parkedSag(nightly2026()), now = parkedSag(LoopConfig{});
+    std::printf("parked sag: %.2f deg before 2026-12-26, %.2f now\n", before, now);
+    EXPECT_NEAR(before, 1.07, 0.1);
+    EXPECT_NEAR(now, 0, 0.2);
+}
+
 // Both positions of the chicken-mode switch must be stable, so it can be turned off safely.
 bool pitchMeetsLimits(const Worst& w) {
     return w.shake < 0.15 && w.tracking < 1.2 && w.parked < 1.1 && w.medianTurn < 0.8 && w.phaseDeg > 35 &&

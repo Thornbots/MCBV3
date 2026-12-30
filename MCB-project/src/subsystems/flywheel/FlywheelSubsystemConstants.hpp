@@ -10,9 +10,9 @@ constexpr static float MUZZLE_TRIM_ALPHA = 0.3f;
 constexpr static int FLYWHEEL_MOTOR_MAX_RPM = 4600;  //6400=15m/s, 4500=11m/s, 4600=11.5m/s
 constexpr static int FLYWHEEL_RADIUS_MM = 60;
 #elif defined(SENTRY)
-// 6000 RPM measured about 26 m/s (2026-12-13), over the 25 m/s limit and the planner's
-// 22 m/s. Speed scales with RPM: 6000 * 22 / 26 ~= 5100. Re-measure after changes.
-constexpr static int FLYWHEEL_MOTOR_MAX_RPM = 5100;
+// 6000 RPM measured about 26 m/s (2026-12-13), over the 25 m/s limit. Speed scales with
+// RPM: 6000 * 23 / 26 ~= 5310 for initialShotVelocity. Re-measure after changes.
+constexpr static int FLYWHEEL_MOTOR_MAX_RPM = 5310;
 constexpr static int FLYWHEEL_RADIUS_MM = 60;
 #elif defined(INFANTRY)
 constexpr static int FLYWHEEL_MOTOR_MAX_RPM = 6000; 

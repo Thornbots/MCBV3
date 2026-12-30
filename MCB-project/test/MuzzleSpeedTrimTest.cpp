@@ -3,7 +3,7 @@
 #include "util/MuzzleSpeedTrim.hpp"
 
 namespace {
-src::MuzzleSpeedTrim makeTrim() { return src::MuzzleSpeedTrim{{22.0f, 0.70f, 1.05f, 0.3f, 11.0f, 35.2f}}; }
+src::MuzzleSpeedTrim makeTrim() { return src::MuzzleSpeedTrim{{23.0f, 0.70f, 1.05f, 0.3f, 11.5f, 36.8f}}; }
 
 // A plant whose muzzle speed is proportional to the RPM scale.
 void fire(src::MuzzleSpeedTrim& trim, float mpsAtBase, uint32_t& stamp, int shots) {
@@ -14,19 +14,39 @@ void fire(src::MuzzleSpeedTrim& trim, float mpsAtBase, uint32_t& stamp, int shot
 TEST(MuzzleSpeedTrimTest, PredictsTargetUntilAShotIsSeen) {
     auto trim = makeTrim();
     EXPECT_FLOAT_EQ(trim.scale(), 1.0f);
-    EXPECT_FLOAT_EQ(trim.predictedMps(), 22.0f);
+    EXPECT_FLOAT_EQ(trim.predictedMps(), 23.0f);
     EXPECT_EQ(trim.shotsSeen(), 0u);
 }
 
-// The sentry measured 26 m/s at base RPM on 2026-12-13.
+// The sentry measured 26 m/s at 6000 RPM on 2026-12-13.
 TEST(MuzzleSpeedTrimTest, FastLauncherTrimsDownToTarget) {
     auto trim = makeTrim();
     uint32_t stamp = 0;
     fire(trim, 26.0f, stamp, 1);
-    EXPECT_NEAR(trim.scale(), 22.0f / 26.0f, 1e-4f);
-    EXPECT_NEAR(trim.predictedMps(), 22.0f, 1e-3f);
+    EXPECT_NEAR(trim.scale(), 23.0f / 26.0f, 1e-4f);
+    EXPECT_NEAR(trim.predictedMps(), 23.0f, 1e-3f);
     fire(trim, 26.0f, stamp, 10);
-    EXPECT_NEAR(26.0f * trim.scale(), 22.0f, 0.05f);
+    EXPECT_NEAR(26.0f * trim.scale(), 23.0f, 0.05f);
+}
+
+// Within the 5% it may add, a slow launcher settles at the target too.
+TEST(MuzzleSpeedTrimTest, SlowLauncherTrimsUpToTarget) {
+    auto trim = makeTrim();
+    uint32_t stamp = 0;
+    fire(trim, 22.2f, stamp, 1);
+    EXPECT_NEAR(trim.scale(), 23.0f / 22.2f, 1e-4f);
+    fire(trim, 22.2f, stamp, 10);
+    EXPECT_NEAR(22.2f * trim.scale(), 23.0f, 0.05f);
+}
+
+// Wear or heat moves the launcher mid-match, in either direction.
+TEST(MuzzleSpeedTrimTest, FollowsALauncherThatDrifts) {
+    auto trim = makeTrim();
+    uint32_t stamp = 0;
+    for (float mpsAtBase : {24.5f, 22.2f, 25.5f}) {
+        fire(trim, mpsAtBase, stamp, 20);
+        EXPECT_NEAR(mpsAtBase * trim.scale(), 23.0f, 0.05f);
+    }
 }
 
 TEST(MuzzleSpeedTrimTest, SlowLauncherRaisesOnlyToMaxScale) {
@@ -53,9 +73,9 @@ TEST(MuzzleSpeedTrimTest, IgnoresRepeatedStampsZeroStampAndImplausibleSpeeds) {
 TEST(MuzzleSpeedTrimTest, SmoothsNoisyShots) {
     auto trim = makeTrim();
     uint32_t stamp = 0;
-    fire(trim, 22.0f, stamp, 10);
+    fire(trim, 23.0f, stamp, 10);
     EXPECT_NEAR(trim.scale(), 1.0f, 1e-3f);
-    trim.observe(++stamp, 24.0f * trim.scale());
-    EXPECT_NEAR(trim.predictedMps(), 22.0f, 0.05f);
-    EXPECT_NEAR(trim.scale(), 22.0f / (22.0f + 0.3f * 2.0f), 1e-3f);
+    trim.observe(++stamp, 25.0f * trim.scale());
+    EXPECT_NEAR(trim.predictedMps(), 23.0f, 0.05f);
+    EXPECT_NEAR(trim.scale(), 23.0f / (23.0f + 0.3f * 2.0f), 1e-3f);
 }

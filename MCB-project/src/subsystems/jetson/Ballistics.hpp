@@ -6,9 +6,9 @@
 namespace aim {
 // Pivot-relative forward/up bore offsets, positive-down pitch and horizontal drag.
 struct BallisticModel {
-    float speed = 22.0f;
+    float speed = 23.0f;
     float drag = 0.02f;
-    float bias = 0.042f;
+    float bias = 0.024f;
     float bore_forward = 0.173f;
     float bore_up = 0.0f;
     float bore_right = -0.0019f;
