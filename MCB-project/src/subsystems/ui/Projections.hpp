@@ -51,8 +51,14 @@ static constexpr float OFFSET_Z_PITCH_PIVOT_TO_BARREL = 0; //meters
 
 #if defined(SENTRY) || defined(INFANTRY)
 // Shots leave this far below where the solver aims (rad, + = down, gimbal pitch sign): camera/barrel
-// boresight or flywheel lift. Fit 2026-10-31: on target at 3 m, over the panel at 1 m.
+// boresight or flywheel lift. Fit 2026-10-31 at 0.042: on target at 3 m, over the panel at 1 m.
+#if defined(SENTRY)
+// Less 0.018 rad: the head sagged that far below its setpoint during the fit, until the
+// 2026-12-26 pitch gains. Refit after changing those (README.md#controller-integration).
+static constexpr float SHOT_PITCH_DOWN_BIAS = 0.024f;
+#else
 static constexpr float SHOT_PITCH_DOWN_BIAS = 0.042f;
+#endif
 // Quadratic drag per metre, rho*Cd*A/(2m), for a 3.2 g 17 mm ball with sphere Cd 0.47 (not fitted).
 static constexpr float SHOT_DRAG_PER_METER = 0.02f;
 #else

@@ -900,7 +900,14 @@ The existing yaw predictor and its sensor-age requirements remain unchanged.
 Calibration evidence lives in the
 [sim accuracy investigation](../../sim/docs/aim-accuracy-2026-10-12.md).
 Refit a range-dependent boresight/flywheel miss through pitch bias at two ranges,
-not by moving the pivot height.
+not by moving the pivot height. Shots that land high by `h` at two ranges `r1 < r2` need
+`SHOT_PITCH_DOWN_BIAS` lowered by `(h2 - h1) / (r2 - r1)`; low shots need it raised.
+
+The bias also absorbs any steady gap between the pitch setpoint and the head. The
+2026-10-31 fit (0.042 rad) was shot with a head that sagged about 1.05°; the 2026-12-26
+[pitch gains](#control-sim) removed the sag, so the sentry now uses 0.024 rad. That is
+calculated, not refit. Infantry keeps the old gains and 0.042. `ControlSimTest` fails if a
+gain change brings the sag back.
 
 ## GCC compatibility
 
