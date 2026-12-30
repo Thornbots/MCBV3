@@ -18,7 +18,7 @@ struct AimTuning {
     // aim point more than jump_hold_m from where the previous plan put it (0 = off).
     float jump_hold_m = 0.0f;
     float jump_hold_s = 0.0f;
-    float v_muzzle_mps = 22.0f;
+    float v_muzzle_mps = 23.0f;
     BallisticModel ballistics{};
 };
 }  // namespace aim
