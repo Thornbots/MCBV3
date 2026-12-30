@@ -21,7 +21,7 @@ static constexpr float MAPPING_HOLD_TIME = 5000; // ms
 #if defined(HERO)
 constexpr static int YAW_MOTOR_MAX_SPEED = 1000;
 
-static constexpr float MAX_PITCH_UP = PI_CONST / 180 * 55;
+static constexpr float MAX_PITCH_UP = PI_CONST / 180 * 55;  // the head stops mechanically at 45 degrees
 static constexpr float MAX_PITCH_DOWN = PI_CONST / 180 * 30;
 
 static constexpr float YAW_OFFSET = 0;
