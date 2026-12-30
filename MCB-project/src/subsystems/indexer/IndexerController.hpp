@@ -16,7 +16,6 @@ public:
 
 
 private:
-    // START getters and setters
     float buildup = 0;
     float pastTargetVelocity = 0;
     float pastOutput = 0;
@@ -25,6 +24,5 @@ private:
     float decelProfile(float poserror, float thetadot, float thetadotinput);
 
 public:
-    // Physical constants
 };
 }  // namespace subsystems

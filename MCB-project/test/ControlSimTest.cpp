@@ -9,8 +9,6 @@
 #include "test/control/Metrics.hpp"
 #include "test/control/RobotData.hpp"
 
-// Limits on the shipped sentry gimbal loop over every fitted plant, loaded and light
-// (README.md#control-sim). A gain change that breaks one fails here before a robot shakes.
 namespace {
 using namespace control_sim;
 
@@ -21,7 +19,7 @@ std::vector<PlantParams> plants() {
     return out;
 }
 
-// Worst value over the plants; margins are worst when low.
+// Margins are worst when low.
 struct Worst {
     double shake = 0, kick = 0, tracking = 0, parked = 0, spin = 0, phaseDeg = 180, gainDb = 99;
     double brake = 0, medianBrake = 0, medianTurn = 0;  // pitch only
@@ -70,7 +68,6 @@ void print(const char* name, const Worst& w) {
 }
 }  // namespace
 
-// The plant's yaw axis obeys Newton: constant current, no friction or back-EMF limit.
 TEST(ControlSimPlant, YawAcceleratesAsTorqueOverInertia) {
     PlantParams p;
     p.linear = true;
@@ -82,7 +79,7 @@ TEST(ControlSimPlant, YawAcceleratesAsTorqueOverInertia) {
     EXPECT_NEAR(plant.worldYawRate(), expected, 0.03 * expected);
 }
 
-// Each plant still does what the robot did, so an edit to the sim cannot drift away.
+// An edit to the sim must not drift from what the robot did.
 TEST(ControlSimPlant, FittedPlantsReproduceTheRobot) {
     for (std::size_t i = 0; i < std::size(kFitted); ++i) {
         EXPECT_TRUE(matchesYaw(kFitted[i])) << "row " << i;
@@ -99,8 +96,7 @@ TEST(ControlSimLimits, ShippedYawLoop) {
     print("yaw", w);
     EXPECT_TRUE(yawMeetsLimits(w));
 }
-// Gains that shook on the robot must fail, or the limits mean nothing: the 2026-12-13
-// ones shook badly (#164), and lowering KPV to 1.8 calmed that without curing it.
+// These gains shook on the robot: if they pass, the limits mean nothing.
 TEST(ControlSimLimits, YawLimitsRejectTheGainsThatShook) {
     for (const auto& [name, c] : {std::pair{"yaw, 2026-12-13 gains", shaky2026()},
                                   std::pair{"yaw, KPV 1.8 without twist damping", nightly2026()}}) {
@@ -112,7 +108,7 @@ TEST(ControlSimLimits, YawLimitsRejectTheGainsThatShook) {
     }
 }
 
-// Mean parked pitch over the plants, deg nose-down of the setpoint, approached from both sides.
+// Degrees nose-down of the setpoint, approached from both sides.
 double parkedSag(const LoopConfig& c) {
     double sum = 0;
     int n = 0;
@@ -125,8 +121,7 @@ double parkedSag(const LoopConfig& c) {
     }
     return sum / n;
 }
-// SHOT_PITCH_DOWN_BIAS moves every shot by whatever the head sags, so it is only right for
-// one set of gains. The robot sagged 1.02-1.12 deg with the old ones (RobotData.hpp).
+// SHOT_PITCH_DOWN_BIAS assumes this sag: refit it if the gains change.
 TEST(ControlSimLimits, HeadParksWhereTheShotBiasAssumes) {
     const double before = parkedSag(nightly2026()), now = parkedSag(LoopConfig{});
     std::printf("parked sag: %.2f deg before 2026-12-26, %.2f now\n", before, now);
@@ -134,7 +129,6 @@ TEST(ControlSimLimits, HeadParksWhereTheShotBiasAssumes) {
     EXPECT_NEAR(now, 0, 0.2);
 }
 
-// Both positions of the chicken-mode switch must be stable, so it can be turned off safely.
 bool pitchMeetsLimits(const Worst& w) {
     return w.shake < 0.15 && w.tracking < 1.2 && w.parked < 1.1 && w.medianTurn < 0.8 && w.phaseDeg > 35 &&
            w.gainDb > 3;
@@ -167,7 +161,7 @@ TEST(ControlSimLimits, PitchLimitsRejectOldGains) {
     }
 }
 
-// The board's IMU axes are unverified. Swapped or reversed they must not make it shake.
+// The board's IMU axes are unverified: wrong ones must not make it shake.
 TEST(ControlSimLimits, WrongImuAxesStayBounded) {
     LoopConfig c;
     c.holdsWorld = true;

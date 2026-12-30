@@ -30,13 +30,10 @@
 namespace robots {
 class SentryControl : public ControlInterface {
 public:
-    // pass drivers back to root robotcontrol to store
     SentryControl(src::Drivers* drivers) : drivers(drivers), hardware(SentryHardware{drivers}) {}
-    // functions we are using
     void initialize() override {
         jetson.initialize();
 
-        // Initialize subsystems
         gimbal.initialize();
         flywheel.initialize();
         indexer.initialize();
@@ -44,7 +41,6 @@ public:
         ui.initialize();
         odo.initialize();
 
-        // Run startup commands
         gimbal.setDefaultCommand(&stopGimbal);
         flywheel.setDefaultCommand(&shooterStop);
         drivetrain.setDefaultCommand(&stopDriveCommand);
@@ -55,36 +51,30 @@ public:
         controllerUnjamTrigger.whileTrue(&indexerUnjam);
         stopFlywheelTrigger.onTrue(&shooterStop);
 
-        controllerAutoDriveTrigger.onTrue(&autoDrive)->onTrue(&odoPointForwards);       // right switch up
-        controllerDriveNoSpinTrigger.onTrue(&noSpinDriveCommand)->onTrue(&odoPointForwards);  // right switch mid
-        controllerDriveBeybladeTrigger.onTrue(&beybladeJoystick)->onTrue(&odoPointForwards);  // right switch down
+        controllerAutoDriveTrigger.onTrue(&autoDrive)->onTrue(&odoPointForwards);
+        controllerDriveNoSpinTrigger.onTrue(&noSpinDriveCommand)->onTrue(&odoPointForwards);
+        controllerDriveBeybladeTrigger.onTrue(&beybladeJoystick)->onTrue(&odoPointForwards);
 
-        controllerAutoFireTrigger.onTrue(&autoFire);                      // left switch up
-        controllerLookJoystickTrigger.onTrue(&lookJoystick);              // left switch mid
-        controllerLookJoystickOffsetTrigger.onTrue(&lookJoystickOffset);  // left switch down
+        controllerAutoFireTrigger.onTrue(&autoFire);
+        controllerLookJoystickTrigger.onTrue(&lookJoystick);
+        controllerLookJoystickOffsetTrigger.onTrue(&lookJoystickOffset);
 
         isStopped = false;
 
-        // Mouse and Keyboard mappings (Sentry as Standard)
         keyboardUnjamTrigger.whileTrue(&indexerUnjam);
         mouseShootSingleTrigger.whileTrue(&indexerSingle)->onTrue(&shooterStart);
         mouseShootFastTrigger.whileTrue(&indexer20Hz)->onTrue(&shooterStart);
         mouseAimTrigger.onTrue(&shooterStart);
-        // implement speed mode
 
-        keyboardUITrigger.onTrue(&draw)->onTrue(&drivetrainFollowKeyboard)->onTrue(&lookMouse);  // press g to start robot
-        drivers->commandScheduler.addCommand(&draw);                                             // tries to draw immediately, doesn't always work well
+        keyboardUITrigger.onTrue(&draw)->onTrue(&drivetrainFollowKeyboard)->onTrue(&lookMouse);
+        drivers->commandScheduler.addCommand(&draw);
 
-        // drive commands and also enable mouse looking
         keyboardPeekLeftTrigger.onTrue(&peekLeft);
         keyboardPeekRightTrigger.onTrue(&peekRight);
-        keyboardPeekNoneTrigger.onTrue(&beybladeKeyboard);  // makes it so that the driver can be sloppy when they swap peeking directions, they are allowed to press q and e at the same time
+        keyboardPeekNoneTrigger.onTrue(&beybladeKeyboard);
 
         keyboardStopBeybladeTrigger.onTrue(&drivetrainFollowKeyboard)->onTrue(&lookMouse);
         startBeybladeKey.onTrue(&beybladeKeyboard)->onTrue(&lookMouse);
-
-        // recal when match is close to starting
-        // drivers->recal.requestRecalibration();
     }
 
     bool rescheduleMoveJoystick = false;
@@ -104,8 +94,8 @@ public:
             trigger->update();
         }
 
-        rescheduleMoveJoystick = drivetrain.isInControllerMode;  // drivetrainFollowJoystick
-        rescheduleMoveKeyboard = drivetrain.isInKeyboardMode;    // drivetrainFollowKeyboard
+        rescheduleMoveJoystick = drivetrain.isInControllerMode;
+        rescheduleMoveKeyboard = drivetrain.isInKeyboardMode;
         rescheduleAutoDrive = drivers->commandScheduler.isCommandScheduled(&autoDrive);
 
         rescheduleAutoFire = drivers->commandScheduler.isCommandScheduled(&autoFire);
@@ -113,7 +103,6 @@ public:
         rescheduleLookJoystickOffset = drivers->commandScheduler.isCommandScheduled(&lookJoystickOffset);
         rescheduleLookMouse = drivers->commandScheduler.isCommandScheduled(&lookMouse);
 
-        // if we don't have ref uart or we aren't in a match or we aren't currently in game, we are able to stop flywheels by buttons
         if (!drivers->refWrapper.inGame()) {
             stopFlywheelTrigger.update();
         }
@@ -149,9 +138,6 @@ public:
         isStopped = false;
         gimbal.clearBuildup();
         gimbal.reZeroYaw();
-        // Need to find a better way to do this, like saving a reference
-        // to the currently running command, and rescheduling it here.
-        // But I don't know how to get the currently running command on a subsystem.
         if (rescheduleMoveJoystick) drivers->commandScheduler.addCommand(&drivetrainFollowJoystick);
         if (rescheduleMoveKeyboard) drivers->commandScheduler.addCommand(&drivetrainFollowKeyboard);
         if (rescheduleAutoDrive) drivers->commandScheduler.addCommand(&autoDrive);
@@ -172,11 +158,10 @@ public:
     src::Drivers* drivers;
     SentryHardware hardware;
 
-    // subsystems
     subsystems::UISubsystem ui{drivers};
     subsystems::GimbalSubsystem gimbal{drivers, &hardware.yawMotor, &hardware.pitchMotor};
     subsystems::FlywheelSubsystem flywheel{drivers, &hardware.flywheelMotor1, &hardware.flywheelMotor2};
-    subsystems::SingleIndexerSubsystem indexer{drivers, &hardware.indexMotor, true};  // sentry homes
+    subsystems::SingleIndexerSubsystem indexer{drivers, &hardware.indexMotor, true};  // homes
     subsystems::DrivetrainSubsystem drivetrain{drivers, &hardware.driveMotor1, &hardware.driveMotor2, &hardware.driveMotor3, &hardware.driveMotor4};
     subsystems::I2cOdometry odoUnit{drivers, &hardware.odoMotor};
     subsystems::OdometrySubsystem odo{drivers, &odoUnit, &gimbal};
@@ -193,12 +178,10 @@ public:
                   SAWTOOTH_SPIN.minSpeedRadS <= SAWTOOTH_SPIN.maxSpeedRadS &&
                   SAWTOOTH_SPIN.maxSpeedRadS <= -SPIN_VELOCITY);
 
-    // commands
     commands::MappingCommand mappingCommand{drivers, &drivetrain, &gimbal, &flywheel, &indexer, &odo};
 
     commands::JoystickMoveCommand lookJoystick{drivers, &gimbal};
     commands::JoystickMoveCommand lookJoystickOffset{drivers, &gimbal, true};
-    // commands::MouseMoveCommand lookMouse{drivers, &gimbal};
     commands::AutoAimAndFireCommand lookMouse{drivers, &gimbal, &indexer, &flywheel, &jetson, &odo, &autoDrive, true};
     commands::GimbalStopCommand stopGimbal{drivers, &gimbal};
     commands::AutoDriveCommand autoDrive{drivers, &drivetrain, &gimbal, &jetson, &odo, SAWTOOTH_SPIN};
@@ -234,9 +217,6 @@ public:
 
     commands::DrivetrainStopCommand stopDriveCommand{drivers, &drivetrain};
 
-    // mappings
-
-    // shooting
     Trigger controllerShootTrigger{drivers, Remote::Channel::WHEEL, -0.5};
     Trigger controllerUnjamTrigger{drivers, Remote::Channel::WHEEL, 0.5};
     Trigger keyboardUnjamTrigger{drivers, Remote::Key::Z};
@@ -249,15 +229,12 @@ public:
     Trigger scrollUpTrigger{drivers, MouseScrollDirection::UP};
     Trigger scrollDownTrigger{drivers, MouseScrollDirection::DOWN};
 
-    // toggle UI
     Trigger keyboardUITrigger{drivers, Remote::Key::G};
 
-    // peeking
     Trigger keyboardPeekLeftTrigger{drivers, Remote::Key::Q};
     Trigger keyboardPeekRightTrigger{drivers, Remote::Key::E};
     Trigger keyboardPeekNoneTrigger = !(keyboardPeekLeftTrigger | keyboardPeekRightTrigger);
 
-    // controller driving
     Trigger controllerAutoDriveTrigger{drivers, Remote::Switch::RIGHT_SWITCH, Remote::SwitchState::UP};
     Trigger controllerDriveNoSpinTrigger{drivers, Remote::Switch::RIGHT_SWITCH, Remote::SwitchState::MID};
     Trigger controllerDriveBeybladeTrigger{drivers, Remote::Switch::RIGHT_SWITCH, Remote::SwitchState::DOWN};
@@ -266,14 +243,13 @@ public:
     Trigger controllerLookJoystickTrigger{drivers, Remote::Switch::LEFT_SWITCH, Remote::SwitchState::MID};
     Trigger controllerLookJoystickOffsetTrigger{drivers, Remote::Switch::LEFT_SWITCH, Remote::SwitchState::DOWN};
 
-    // keyboard driving
     Trigger keyboardStopBeybladeTrigger{drivers, Remote::Key::X};
-    Trigger keyboardBeybladeSpinPriorityTrigger{drivers, Remote::Key::C};  // most beyblade, checked in DrivetrainDriveCommand
-    Trigger keyboardBeybladeMovePriorityTrigger{drivers, Remote::Key::V};  // most translation, checked in DrivetrainDriveCommand
+    Trigger keyboardBeybladeSpinPriorityTrigger{drivers, Remote::Key::C};
+    Trigger keyboardBeybladeMovePriorityTrigger{drivers, Remote::Key::V};
     Trigger startBeybladeKey = keyboardBeybladeSpinPriorityTrigger | keyboardBeybladeMovePriorityTrigger | scrollUpTrigger | scrollDownTrigger;
 
     Trigger stopFlywheelTrigger =
-        controllerUnjamTrigger | keyboardUnjamTrigger;  // doesn't get added to the list of triggers, is special, during a match the only way to turn off flywheels is to turn off the remote
+        controllerUnjamTrigger | keyboardUnjamTrigger;  // not in triggers[]: during a match only turning the remote off stops the flywheels
 
     Trigger* triggers[24] = {
         &controllerLookJoystickTrigger,
@@ -299,6 +275,6 @@ public:
         &mouseAimTrigger,
         &keyboardUITrigger,
         &keyboardModifierTrigger,
-        &controllerAutoDriveTrigger};  //, &indexSpinButton};
+        &controllerAutoDriveTrigger};
 };
 }  // namespace robots

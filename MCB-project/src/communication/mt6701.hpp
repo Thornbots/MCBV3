@@ -56,15 +56,13 @@ public:
         }
         PT_END();
     }
-    // i dont like this but it kinda works for old read. NEED TO CHANGE
-    // float getAngle() { return 0.0000457891f * angle * angle - 0.0361289286f * angle + 3.4231706783f; }
     float getAngle() {
         return getRawAngle() * (2.0f * static_cast<float>(M_PI)) / 16384.0f;
     }
 
     uint16_t getRawAngle() {
         if (angleInverted)
-            return 16383 - angle; //range is 0-16383
+            return 16383 - angle; // 14-bit reading
         else
             return angle;
     }

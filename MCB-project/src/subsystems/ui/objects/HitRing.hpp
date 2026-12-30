@@ -7,77 +7,61 @@
 
 using namespace subsystems;
 
-// looks like
-//    __
-//   /
-//
-//
-// if someone hit you in that direction
 class HitRing : public GraphicsContainer {
 public:
     HitRing(src::Drivers* drivers, GimbalSubsystem* gimbal) : drivers(drivers), gimbal(gimbal) {
-        // initialize rings
         for (int i = 0; i < NUM_HISTORY; i++) {
             rings[i].width = STARTING_SIZE + SIZE_INCREMENT * i;
             rings[i].height = rings[i].width;
             rings[i].cx = UISubsystem::HALF_SCREEN_WIDTH;
             rings[i].cy = UISubsystem::HALF_SCREEN_HEIGHT;
-            expirationTimeouts[i].stop();        // timers might be initialized started, we need them to be stopped until we get hit
-            this->addGraphicsObject(rings + i);  // pointer math
+            expirationTimeouts[i].stop();
+            this->addGraphicsObject(rings + i);
             rings[i].hide();
             rings[i].thickness = THICKNESS;
         }
     }
 
     void update() {
-        const float headWorldYaw = drivers->bmi088.getYaw();  // radians
+        const float headWorldYaw = drivers->bmi088.getYaw();
 
-        // update/clear old hits
         bool allSlotsUnused = true;
         for (int i = 0; i < NUM_HISTORY; i++) {
-            if (expirationTimeouts[i].isStopped()) continue;  // if timer not running, ignore this ring and go to the next
+            if (expirationTimeouts[i].isStopped()) continue;
 
-            // downgrade white to purple
             if (expirationTimeouts[i].timeRemaining() - EXPIRATION_TIME > RECENT_TIME) {
                 rings[i].color = UISubsystem::Color::PURPLISH_RED;
             }
 
-            // expire and reclaim slot
             if (expirationTimeouts[i].isExpired()) {
                 rings[i].hide();
-                expirationTimeouts[i].stop();  // need to stop so we know to not check this one this next time
+                expirationTimeouts[i].stop();
             } else {
-                // don't get to reclaim slot, update rotation
                 allSlotsUnused = false;
 
                 updateRing(i, headWorldYaw);
             }
         }
 
-        // if no rings on screen, make it so the next time we get hit it starts in the center
         if (allSlotsUnused) nextIndex = 0;
 
-        // check for a new hit
         if (drivers->hitTracker.didHitThisControlCycle()) {
-            // took some sort of damage and we think we took panel damage
-
             hitOrientations[nextIndex] = drivers->hitTracker.getHitOrientation();
             rings[nextIndex].show();
             expirationTimeouts[nextIndex].restart(RECENT_TIME + EXPIRATION_TIME);
             rings[nextIndex].color = UISubsystem::Color::WHITE;
             updateRing(nextIndex, headWorldYaw);
 
-            // get the next index
             nextIndex++;
-            if (nextIndex == NUM_HISTORY) nextIndex = 0;  // cycle back around and overwrite if we get hit really often
+            if (nextIndex == NUM_HISTORY) nextIndex = 0;
 
-            previousHp = drivers->hitTracker.previousHp; // Updated to be the current health after change in health check
+            previousHp = drivers->hitTracker.previousHp;
         }
     }
 
 
     
-    static constexpr float PLACEHOLDER_ANGLE = 123;  // a special value for telling jetson that you weren't hit
+    static constexpr float PLACEHOLDER_ANGLE = 123;
 
 private:
     src::Drivers* drivers;
@@ -85,29 +69,27 @@ private:
 
     uint16_t previousHp;
 
-    static constexpr uint16_t THICKNESS = 10;       // pixels
+    static constexpr uint16_t THICKNESS = 10;
     static constexpr uint16_t ARC_LEN = 10;         // degrees
-    static constexpr uint16_t STARTING_SIZE = 180;  // pixels
-    static constexpr uint16_t SIZE_INCREMENT = 15;  // pixels. If 0, the history of lines will all be overlapping
+    static constexpr uint16_t STARTING_SIZE = 180;
+    static constexpr uint16_t SIZE_INCREMENT = 15;
 
 
 #if defined(SENTRY)
-    static constexpr int NUM_HISTORY = 1;  // keep track of 1 to send to jetson, when we send it skip the timer and expire it
+    static constexpr int NUM_HISTORY = 1;
 #else
-    static constexpr int NUM_HISTORY = 3;  // how many shots to keep track of
+    static constexpr int NUM_HISTORY = 3;
 #endif
-    static constexpr uint32_t RECENT_TIME = 500;       // once hit, it shows for 0.5 seconds white
-    static constexpr uint32_t EXPIRATION_TIME = 5000;  // then next it shows for 5 seconds purple
+    static constexpr uint32_t RECENT_TIME = 500;       // ms
+    static constexpr uint32_t EXPIRATION_TIME = 5000;  // ms
 
     Arc rings[NUM_HISTORY];
     int nextIndex = 0;
-    tap::arch::MilliTimeout expirationTimeouts[NUM_HISTORY];  // for knowing how old a hit is, stopped if not hit recently
+    tap::arch::MilliTimeout expirationTimeouts[NUM_HISTORY];
 
-    // World yaw of each hit in radians, from HitTracker: which panel got hit and where the chassis pointed.
+    // World yaw, rad.
     float hitOrientations[NUM_HISTORY];
 
-    // once we know what direction we hit in, we no longer care about the drivetrain spinning (encoder)
-    // we just need to know if the head moved in space (imu)
     void updateRing(int i, float headWorldYaw) {
         rings[i].startAngle = hit_orientation::ringStartDegrees(hitOrientations[i], headWorldYaw, ARC_LEN);
         rings[i].endAngle = rings[i].startAngle + ARC_LEN;

@@ -1,5 +1,5 @@
 // Copyright 2026 Thornbots. SPDX-License-Identifier: GPL-3.0-or-later
-// tools/test_hosted_cpp.sh builds and runs this once per robot.
+// Built once per robot by tools/test_hosted_cpp.sh.
 #include <gtest/gtest.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -21,7 +21,7 @@ protected:
         hosted::setJetsonFd(sockets[0]);
         drivers.remote.initialize();
         control.initialize();
-        tick();  // main boots with the controller off
+        tick();
         connect();
         tick();
         ASSERT_TRUE(scheduled(control.noSpinDriveCommand));
@@ -34,7 +34,7 @@ protected:
         hosted::sensors = {};
     }
 
-    // Centred sticks, right switch middle (controller drive), left switch down (offset look).
+    // Right switch middle (controller drive), left switch down (offset look).
     void connect() {
         uint64_t bits = 0;
         for (int i = 0; i < 4; ++i) bits |= uint64_t{1024} << (11 * i);

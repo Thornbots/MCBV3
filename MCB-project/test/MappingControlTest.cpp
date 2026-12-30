@@ -7,7 +7,7 @@
 #include "hosted/uart.hpp"
 #include "robots/RobotControl.hpp"
 
-// Observe actual GPIO calls; Taproot's hosted GPIO implementation is a no-op.
+// Taproot's hosted GPIO is a no-op, so wrap the calls.
 namespace {
 bool ledStates[3]{};
 float buzzerDuty = 0;
@@ -37,7 +37,7 @@ protected:
         hosted::sensors = {};
         for (auto& led : ledStates) led = false;
         buzzerDuty = 0;
-        drivers.buzzer.setFaultAlarm(true);  // alarm tests opt in; the default is off (#166)
+        drivers.buzzer.setFaultAlarm(true);  // off by default
         ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0, sockets), 0);
         hosted::setJetsonFd(sockets[0]);
         drivers.remote.initialize();
@@ -51,7 +51,6 @@ protected:
         hosted::sensors = {};
     }
     void connect(bool afterTimeout = false, uint16_t rightVertical = 1024) {
-        // Both left axes and right horizontal at maximum; switches choose normal triggers.
         const uint16_t channels[] = {1684, rightVertical, 1684, 1684};
         uint64_t bits = 0;
         for (int i = 0; i < 4; ++i) bits |= static_cast<uint64_t>(channels[i]) << (11 * i);
@@ -70,7 +69,6 @@ protected:
         control.update();
         ++hosted::timeMs;
     }
-    // Feeds the remote and drains Jetson output every loop of a long hold.
     void holdRightStick(bool up, uint32_t ms) { holdRightStickAt(up ? 1684 : 1024, ms); }
     void holdRightStickAt(uint16_t rightVertical, uint32_t ms) {
         uint8_t buffer[4096];
@@ -188,7 +186,7 @@ TEST_F(MappingControlTest, PendingControlPingHasPriorityOverTelemetryAndRetriesB
     EXPECT_GE(hosted::failedUartWrites() - failures, 2U);
     uint8_t buffer[65536];
     while (read(sockets[1], buffer, sizeof(buffer)) > 0) {}
-    hosted::timeMs = 11; // Continuous service retains the overdue 10 ms POSE slot.
+    hosted::timeMs = 11;
     control.jetson.refresh();
     ASSERT_FALSE(drivers.mapping.hasPendingPing());
     ASSERT_EQ(read(sockets[1], buffer, sizeof(buffer)), 10);
@@ -196,8 +194,8 @@ TEST_F(MappingControlTest, PendingControlPingHasPriorityOverTelemetryAndRetriesB
     EXPECT_EQ(buffer[7], 2);
     control.jetson.refresh();
     ASSERT_EQ(read(sockets[1], buffer, sizeof(buffer)), -1);
-    EXPECT_EQ(errno, EAGAIN); // Neither telemetry nor DEBUG overlaps the PING.
-    hosted::timeMs = 12; // Telemetry waits until the control frame drains.
+    EXPECT_EQ(errno, EAGAIN);
+    hosted::timeMs = 12;
     control.jetson.refresh();
     ASSERT_EQ(read(sockets[1], buffer, sizeof(buffer)), 34);
     EXPECT_EQ(buffer[5], subsystems::POSE);
@@ -213,7 +211,7 @@ TEST_F(MappingControlTest, PendingControlPingSurvivesServiceGapBeforeFreshTeleme
     ASSERT_TRUE(drivers.mapping.hasPendingPing());
     uint8_t buffer[65536];
     while (read(sockets[1], buffer, sizeof(buffer)) > 0) {}
-    hosted::timeMs = 4010; // Calibration suspends scheduler service for four seconds.
+    hosted::timeMs = 4010;
     control.jetson.refresh();
     ASSERT_FALSE(drivers.mapping.hasPendingPing());
     ASSERT_EQ(read(sockets[1], buffer, sizeof(buffer)), 10);
@@ -257,7 +255,7 @@ TEST_F(MappingControlTest, StartWhileDisconnectedKeepsEveryMotorStopped) {
     hosted::timeMs += 101;
     drivers.remote.read();
     ASSERT_FALSE(drivers.remote.isConnected());
-    tick();  // main schedules its stop defaults once the remote is gone
+    tick();
     for (auto* motor : {&control.hardware.driveMotor1, &control.hardware.driveMotor2,
             &control.hardware.driveMotor3, &control.hardware.driveMotor4,
             &control.hardware.yawMotor, &control.hardware.pitchMotor, &control.hardware.odoMotor,
@@ -277,7 +275,7 @@ TEST_F(MappingControlTest, PodsPointInEveryMappingStateAndStopWithoutRemote) {
     using State = src::MappingMachine::State;
     for (State state : {State::Setup, State::Ready, State::Mapping, State::Done, State::OdomFault}) {
         SCOPED_TRACE(static_cast<int>(state));
-        if (state != State::Setup) connect(true);  // the previous state ended disconnected
+        if (state != State::Setup) connect(true);
         drivers.mapping = src::MappingMachine{};
         drivers.mapping.requestStart();
         if (state == State::Ready || state == State::Mapping)
@@ -426,9 +424,8 @@ TEST_F(MappingControlTest, RightStickHoldStartsThenSavesOncePerHold) {
     EXPECT_EQ(drivers.mapping.getState(), State::Setup);
     holdRightStick(true, 10);
     expectRestricted();
-    drivers.mapping.receivePing(1, hosted::timeMs);  // ACK the sent start.
+    drivers.mapping.receivePing(1, hosted::timeMs);
 
-    // The start hold carries into Ready without saving until released.
     drivers.mapping.receivePing(2, hosted::timeMs);
     holdRightStick(true, 2 * holdMs);
     EXPECT_EQ(drivers.mapping.getState(), State::Ready);
@@ -436,15 +433,14 @@ TEST_F(MappingControlTest, RightStickHoldStartsThenSavesOncePerHold) {
     holdRightStick(true, holdMs + 10);
     EXPECT_EQ(drivers.mapping.getState(), State::Done);
 
-    // A failed final save resumes Mapping; another hold sends an incomplete save.
     drivers.mapping.receivePing(4, hosted::timeMs);
     holdRightStick(true, holdMs + 10);
     holdRightStick(false, 1);
     EXPECT_EQ(drivers.mapping.getState(), State::Mapping);
-    drivers.mapping.receivePing(3, hosted::timeMs);  // No save awaits this ACK.
+    drivers.mapping.receivePing(3, hosted::timeMs);
     EXPECT_FALSE(drivers.mapping.hasPendingPing());
     holdRightStick(true, holdMs + 10);
-    drivers.mapping.receivePing(3, hosted::timeMs);  // ACK queues the final leg.
+    drivers.mapping.receivePing(3, hosted::timeMs);
     EXPECT_TRUE(drivers.mapping.hasPendingPing());
     EXPECT_EQ(drivers.mapping.getState(), State::Mapping);
     expectRestricted();
@@ -483,7 +479,6 @@ TEST_F(MappingControlTest, RecalHoldFiresOnceUntilReleased) {
     drivers.commandScheduler.addCommand(&control.lookJoystickOffset);
     holdRightStickAt(down, recalMs + 10);
     ASSERT_TRUE(drivers.recal.isForcingRecalibration());
-    // The state steps main takes between the request and the end of calibration.
     control.stopForImuRecal();
     drivers.recal.setIsWaiting();
     holdRightStickAt(down, 10);
@@ -588,8 +583,6 @@ TEST_F(MappingControlTest, AlarmInMainAndBootGraceAcrossRollover) {
     EXPECT_EQ(drivers.buzzer.frequency(), 2000U);
 }
 
-// The stale-pod alarm is off by default (#166): stale reads stay silent while
-// Ready and hit tones still sound.
 TEST(SentryBuzzerDefaultTest, StalePodsAreSilentByDefault) {
     src::Drivers drivers;
     src::SentryBuzzer buzzer{&drivers.pwm};

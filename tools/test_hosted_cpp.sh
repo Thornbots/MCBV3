@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Test UART timing/bounds and vendored compatibility fixes against hosted libraries.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../MCB-project"
 mkdir -p build/unit-tests
@@ -43,9 +42,7 @@ done
     -lgtest_main -lgtest -pthread -o build/unit-tests/sysid-odo-tests
 build/unit-tests/sysid-odo-tests
 
-# The hosted firmware is sentry-only (src/hosted/main.cpp), so build each robot's
-# controls from source to check what they restore after an IMU recalibration and
-# where hero and standard keep yaw zero.
+# The hosted firmware is sentry-only, so build each robot's controls from source.
 sources=()
 for source in src/**/*.cpp; do
     case "$source" in

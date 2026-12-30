@@ -23,17 +23,16 @@ public:
 private:
     DrivetrainSubsystem* drivetrain;
 
-    static constexpr float MIN_CHARGE = 20;    // joules
-    static constexpr float MAX_CHARGE = 1600;  // joules
+    static constexpr float MIN_CHARGE = 20;    // J
+    static constexpr float MAX_CHARGE = 1600;  // J
     float getCurrentCharge() {
-        // needs to get from actual supercaps at some point
+        // TODO: read the real supercapacitors.
         return MAX_CHARGE;
     }
 
     UISubsystem::Color getCurrentColor() {
-        //cyan (energy-colored) if in keyboard mode, pink if in controller mode, black if neither (controller is probably off)
         return drivetrain->isInKeyboardMode ? UISubsystem::Color::CYAN : drivetrain->isInControllerMode ? UISubsystem::Color::PINK : UISubsystem::Color::BLACK;
     }
 
-    LargeCenteredArc arc{true, 0};  // arc on the left size in first lane
+    LargeCenteredArc arc{true, 0};
 };

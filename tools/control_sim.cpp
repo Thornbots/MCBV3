@@ -1,6 +1,4 @@
 // Copyright 2026 Thornbots. SPDX-License-Identifier: GPL-3.0-or-later
-// Control sim command line (README.md#control-sim): `report` prints the standard
-// numbers for each tuning; `fit SEED YAW PITCH` searches for plants that match the robot.
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>

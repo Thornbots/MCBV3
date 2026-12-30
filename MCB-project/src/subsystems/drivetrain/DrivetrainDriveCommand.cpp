@@ -26,7 +26,7 @@ void DrivetrainDriveCommand::execute() {
         y = drivers->remote.keyPressed(Remote::Key::W) - drivers->remote.keyPressed(Remote::Key::S);
         boost = drivers->remote.keyPressed(Remote::Key::SHIFT);
 
-        int scroll = signum(drivers->remote.getMouseZ()); //mouse z is in increments of 10, making it -1, 0, or 1
+        int scroll = signum(drivers->remote.getMouseZ());
         if(oldScroll!=scroll)
             drivetrain->linearVelocityMultiplierTimes100 += scroll * LINEAR_VELOCITY_INCREMENT_TIMES_100;
         oldScroll = scroll;
@@ -46,10 +46,8 @@ void DrivetrainDriveCommand::execute() {
         return;
     }
     
-    // controller goes fast
     if(drivetrain->linearVelocityMultiplierTimes100==0)
         drivetrain->linearVelocityMultiplierTimes100 = MAX_LINEAR_VELOCITY_TIMES_100;
-    //clamp
     if(drivetrain->linearVelocityMultiplierTimes100>MAX_LINEAR_VELOCITY_TIMES_100) 
         drivetrain->linearVelocityMultiplierTimes100 = MAX_LINEAR_VELOCITY_TIMES_100;
     else if(drivetrain->linearVelocityMultiplierTimes100<MIN_LINEAR_VELOCITY_TIMES_100) 

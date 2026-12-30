@@ -17,18 +17,16 @@ class ControlInterface
 public:
 
     ControlInterface() {}
-    //functions that all robots must have or at least share
     virtual void initialize() {}
     virtual void update() {}
     virtual void updateMapping() {}
-    virtual void stopForImuRecal() {} //main calls this to stop the robot to recalibrate the imu
-    virtual void resumeAfterImuRecal() {} //main calls this to after recalibrating the imu
+    virtual void stopForImuRecal() {}
+    virtual void resumeAfterImuRecal() {}
 };
 
 
 }
 
-// Select the robot control implementation for the build target.
 #if defined(HERO)
 #include "robots/hero/HeroControl.hpp"
 using RobotControl = robots::HeroControl;

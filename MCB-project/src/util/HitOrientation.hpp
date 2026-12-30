@@ -22,8 +22,7 @@ inline float relativeYaw(float hitWorldYaw, float currentChassisWorldYaw)
     return std::remainder(hitWorldYaw - currentChassisWorldYaw, TWO_PI);
 }
 
-// UI arcs use degrees clockwise from the top of the screen, which is where the
-// head points; yaw is counterclockwise radians. The arc is centred on the hit.
+// UI degrees run clockwise from where the head points; yaw is counterclockwise radians.
 inline uint16_t ringStartDegrees(float hitWorldYaw, float headWorldYaw, uint16_t arcLengthDegrees)
 {
     const float counterclockwise = relativeYaw(hitWorldYaw, headWorldYaw) * (360.0f / TWO_PI);

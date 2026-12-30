@@ -2,112 +2,94 @@
 
 #include "modm/math/geometry/vector.hpp"
 
-//here tune allow 'cone' (we are just checking yaw)
-static constexpr float YAW_OUT_SHOOT_THRESH = PI / 3; //if cv wants to move the yaw less than this amount, allow shooting
-static constexpr float MAX_SHOOT_DIST = 3.0f; //if the panel is too far just keep patrolling
+static constexpr float YAW_OUT_SHOOT_THRESH = PI / 3;
+static constexpr float MAX_SHOOT_DIST = 3.0f;
 
 static constexpr float YAW_CLOSE = 0.01f;
 
 
 #if defined(INFANTRY)
-//distance to the camera in frame 4
-//-.0175
 
-// find new constants for std and hero
-static constexpr float cameraXoffset = -.0325; // side to side; appears to be RGB offset, not depth offset
-static constexpr float cameraYoffset = 131.826/1000; // front back (front of the camera (not include camera cover) to center of pitch axis)
-static constexpr float cameraZoffset = 44.55/1000; //pretty sure z is up down (stedman)
+static constexpr float cameraXoffset = -.0325;
+static constexpr float cameraYoffset = 131.826/1000;
+static constexpr float cameraZoffset = 44.55/1000;
 
-static constexpr float initialShotVelocity = 22.0;           // Shot velocity, m/s (standard, 2026-10-30); match EXIT_VELOCITY
+static constexpr float initialShotVelocity = 22.0;           // m/s
 
-// static constexpr float l = 0.02;           // Combined camera + Jetson latency
-// static constexpr float deltaTime = 0.0166;  // Frame time
 static constexpr float H = 9.95;   
 
-//here tune pitch.
 static constexpr float PITCH_MULTIPLY_MIN = 0.0f;
-static constexpr float PITCH_MULTIPLY_MAX = 0.25f; //smaller would prevent overshoot (Tune first. highest while still locking on)
-static constexpr float PITCH_MULTIPLY_SCALE = 0.5f; //mult agains dyaw (in rad, max is pi)
+static constexpr float PITCH_MULTIPLY_MAX = 0.25f;
+static constexpr float PITCH_MULTIPLY_SCALE = 0.5f;
 
-//here tune yaw. dyaw gets scaled by an amount proportional to dyaw
 static constexpr float YAW_MULTIPLY_MIN = 0.0f;
 static constexpr float YAW_MULTIPLY_MAX = 0.25f;
-static constexpr float YAW_MULTIPLY_SCALE = 0.5f; //mult agains dyaw (in rad, max is pi)
+static constexpr float YAW_MULTIPLY_SCALE = 0.5f;
 
 #elif defined(SENTRY)
 
-//distance to the camera in frame 4
-//-.0175
-static constexpr float cameraXoffset = -.0325; //appears to be RGB offset, not depth offset
+static constexpr float cameraXoffset = -.0325;
 static constexpr float cameraYoffset = 0.1;
-static constexpr float cameraZoffset = 54.791/1000; //pretty sure z is up down (stedman)
+static constexpr float cameraZoffset = 54.791/1000;
 
 
-static constexpr float initialShotVelocity = 23.0;           // Shot velocity, m/s (sentry); match FLYWHEEL_MOTOR_MAX_RPM
+static constexpr float initialShotVelocity = 23.0;           // m/s
 
-static constexpr float l = 0.02;           // Combined camera + Jetson latency
-static constexpr float deltaTime = 0.0166;  // Frame time
+static constexpr float l = 0.02;
+static constexpr float deltaTime = 0.0166;
 static constexpr float H = 9.95;   
 
-//here tune pitch.
 static constexpr float PITCH_MULTIPLY_MIN = 0.0f;
-static constexpr float PITCH_MULTIPLY_MAX = 0.000005f; //smaller would prevent overshoot (Tune first. highest while still locking on)
+static constexpr float PITCH_MULTIPLY_MAX = 0.000005f;
 static constexpr float PITCH_MULTIPLY_SCALE = 0.00000005f;
 
-//here tune yaw. dyaw gets scaled by an amount proportional to dyaw
 static constexpr float YAW_MULTIPLY_MIN = 0.0f;
 static constexpr float YAW_MULTIPLY_MAX = 0.015f;
-static constexpr float YAW_MULTIPLY_SCALE = 0.05f; //mult agains dyaw (in rad, max is pi)
+static constexpr float YAW_MULTIPLY_SCALE = 0.05f;
 
 
 #elif defined(HERO)
 
-//distance to the camera in frame 4
-//-.0175
-static constexpr float cameraXoffset = -.0325; //appears to be RGB offset, not depth offset
+static constexpr float cameraXoffset = -.0325;
 static constexpr float cameraYoffset = 209.5/1000;
-static constexpr float cameraZoffset = 48.3/1000; //pretty sure z is up down (stedman)
+static constexpr float cameraZoffset = 48.3/1000;
 
 
-static constexpr float initialShotVelocity = 11.0f;           // Shot velocity, m/s (hero, 2026-10-30); match EXIT_VELOCITY
+static constexpr float initialShotVelocity = 11.0f;           // m/s
 
-static constexpr float l = 0.05;           // Combined camera + Jetson latency
-static constexpr float deltaTime = 0.033;  // Frame time
+static constexpr float l = 0.05;
+static constexpr float deltaTime = 0.033;
 static constexpr float H = 9.95;   
 
-//here tune pitch.
 static constexpr float PITCH_MULTIPLY_MIN = 0.0f;
-static constexpr float PITCH_MULTIPLY_MAX = 0.25f; //smaller would prevent overshoot (Tune first. highest while still locking on)
-static constexpr float PITCH_MULTIPLY_SCALE = 0.5f; //mult agains dyaw (in rad, max is pi)
+static constexpr float PITCH_MULTIPLY_MAX = 0.25f;
+static constexpr float PITCH_MULTIPLY_SCALE = 0.5f;
 
-//here tune yaw. dyaw gets scaled by an amount proportional to dyaw
 static constexpr float YAW_MULTIPLY_MIN = 0.0f;
 static constexpr float YAW_MULTIPLY_MAX = 0.25f;
-static constexpr float YAW_MULTIPLY_SCALE = 0.5f; //mult agains dyaw (in rad, max is pi)
+static constexpr float YAW_MULTIPLY_SCALE = 0.5f;
 
 
 #else
 
-static constexpr float cameraXoffset = -.0325; //appears to be RGB offset, not depth offset
+static constexpr float cameraXoffset = -.0325;
 static constexpr float cameraYoffset = .1279;
-static constexpr float cameraZoffset = .04505; //pretty sure z is up down (stedman)
+static constexpr float cameraZoffset = .04505;
 
 
-static constexpr float initialShotVelocity = 24.0;           // Shot velocity
+static constexpr float initialShotVelocity = 24.0;           // m/s
 
-static constexpr float l = 0.05;           // Combined camera + Jetson latency
-static constexpr float deltaTime = 0.033;  // Frame time
+static constexpr float l = 0.05;
+static constexpr float deltaTime = 0.033;
 static constexpr float H = 9.95;   
 
-//here tune pitch.
 static constexpr float PITCH_MULTIPLY_MIN = 0.0f;
-static constexpr float PITCH_MULTIPLY_MAX = 0.25f; //smaller would prevent overshoot (Tune first. highest while still locking on)
-static constexpr float PITCH_MULTIPLY_SCALE = 0.5f; //mult agains dyaw (in rad, max is pi)
+static constexpr float PITCH_MULTIPLY_MAX = 0.25f;
+static constexpr float PITCH_MULTIPLY_SCALE = 0.5f;
 
-//here tune yaw. dyaw gets scaled by an amount proportional to dyaw
 static constexpr float YAW_MULTIPLY_MIN = 0.0f;
 static constexpr float YAW_MULTIPLY_MAX = 0.25f;
-static constexpr float YAW_MULTIPLY_SCALE = 0.5f; //mult agains dyaw (in rad, max is pi)
+static constexpr float YAW_MULTIPLY_SCALE = 0.5f;
 
 
 #endif

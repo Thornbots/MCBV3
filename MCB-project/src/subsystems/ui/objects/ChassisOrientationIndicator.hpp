@@ -9,13 +9,6 @@
 
 using namespace subsystems;
 
-// looks like
-//    __
-//   /
-//
-//      __/
-// at the center of the screen, the arcs represent the left and right inner
-// panels if there are 2 arcs, if there are 4 then they are all four panels
 class ChassisOrientationIndicator : public GraphicsContainer {
 public:
     ChassisOrientationIndicator(bool showPlsSpin, src::Drivers* drivers, GimbalSubsystem* gimbal, DrivetrainSubsystem* drivetrain) : showPlsSpin(showPlsSpin), drivers(drivers), gimbal(gimbal), drivetrain(drivetrain) {
@@ -23,16 +16,14 @@ public:
         addGraphicsObject(&side);
 
         if(showPlsSpin){
-            // addGraphicsObject(&plsSpinBox);
             addGraphicsObject(&plsSpinText);
         }
     }
 
     void update() {
         uint16_t heading = static_cast<uint16_t>(gimbal->getYawEncoderValue() * 180 / PI + YAW_OFFSET);
-        // if the gimbal compared to the drivetrain (from the encoder) is facing forward, heading would be 0, if facing right, heading would be 90
+        // Degrees: 0 is forward, 90 is right.
 
-        //front arc is convex
         front.startAngle = heading - INNER_ARC_LEN / 2;
         UISubsystem::fixAngle(&front.startAngle);
         front.endAngle = front.startAngle + INNER_ARC_LEN;
@@ -40,24 +31,20 @@ public:
 
         side.setHidden(!drivetrain->isPeeking);
 #if defined(INFANTRY)
-        //side arc is concave (because flyswatters), so angle is flipped
         side.startAngle = (drivetrain->isPeekingLeft ? 90 : 270) + heading - INNER_ARC_LEN / 2;
         UISubsystem::fixAngle(&side.startAngle);
         side.endAngle = side.startAngle + INNER_ARC_LEN;
 
-        // and xy location isn't the center
         float angleRadians = (drivetrain->isPeekingLeft ? PI/2 : 3*PI/2) + gimbal->getYawEncoderValue();
         side.cx = front.cx - 2*side.width*sin(angleRadians);
         side.cy = front.cy - 2*side.width*cos(angleRadians);
 #else
-        // side arc is like the front one, convex
         side.startAngle = (drivetrain->isPeekingLeft ? 270 : 90) + heading - INNER_ARC_LEN / 2;
         UISubsystem::fixAngle(&side.startAngle);
         side.endAngle = side.startAngle + INNER_ARC_LEN;
 #endif
 
 
-        //set side color to pink if on red team, cyan if on blue team
         if(drivers->refWrapper.isBlue())
             side.color = UISubsystem::Color::CYAN;
         else
@@ -65,17 +52,14 @@ public:
 
         if(showPlsSpin){
             plsSpinText.setHidden(drivetrain->isPeeking || drivetrain->isBeyblading);
-            // plsSpinBox.setHidden(!drivetrain->isPeeking && !drivetrain->isBeyblading);
 
             plsSpinText.x = UISubsystem::HALF_SCREEN_WIDTH - plsSpinText.width/2;
-            // plsSpinBox.x1 = plsSpinText.x-TEXT_THICKNESS;
-            // plsSpinBox.x2 = plsSpinText.x + plsSpinText.width+TEXT_THICKNESS*2;
         }
     }
 
 
 
-    static constexpr float YAW_OFFSET = 2*360;     // degrees, 0 from the yaw might not be top on the screen, also needs to make sure it is positive because we are using uints
+    static constexpr float YAW_OFFSET = 2*360;     // degrees; keeps headings positive for the uint16 arc angles
 
 private:
     bool showPlsSpin;
@@ -83,11 +67,11 @@ private:
     GimbalSubsystem* gimbal;
     DrivetrainSubsystem* drivetrain;
 
-    static constexpr uint16_t THICKNESS = 2;       // pixels
-    static constexpr uint16_t INNER_SIZE = 120;    // Used if the arcs are supposed to be inside the barrel heat circle, pixels
-    static constexpr uint16_t INNER_ARC_LEN = 40;  // Used if the arcs are supposed to be inside the barrel heat circle, degrees
-    static constexpr uint16_t OUTER_SIZE = 180;    // Used if the arcs are supposed to be outside the barrel heat circle, pixels
-    static constexpr uint16_t OUTER_ARC_LEN = 30;  // Used if the arcs are supposed to be outside the barrel heat circle, degrees
+    static constexpr uint16_t THICKNESS = 2;
+    static constexpr uint16_t INNER_SIZE = 120;
+    static constexpr uint16_t INNER_ARC_LEN = 40;  // degrees
+    static constexpr uint16_t OUTER_SIZE = 180;
+    static constexpr uint16_t OUTER_ARC_LEN = 30;  // degrees
 
     Arc front{UISubsystem::Color::RED_AND_BLUE, UISubsystem::HALF_SCREEN_WIDTH, UISubsystem::HALF_SCREEN_HEIGHT, INNER_SIZE, INNER_SIZE, 0, 90, THICKNESS};
     Arc side{UISubsystem::Color::RED_AND_BLUE, UISubsystem::HALF_SCREEN_WIDTH, UISubsystem::HALF_SCREEN_HEIGHT, INNER_SIZE, INNER_SIZE, 0, 90, THICKNESS};
@@ -96,6 +80,5 @@ private:
     static constexpr uint16_t TEXT_Y = 830;
     static constexpr uint16_t TEXT_THICKNESS = 5;
     StringGraphic plsSpinText{UISubsystem::Color::PINK, "Pls spin", 0, TEXT_Y, TEXT_HEIGHT, TEXT_THICKNESS};
-    // Line plsSpinBox{UISubsystem::Color::PINK, 0, TEXT_Y+TEXT_HEIGHT/2, 0, TEXT_Y+TEXT_HEIGHT/2, TEXT_HEIGHT+TEXT_THICKNESS*2};
 
 };

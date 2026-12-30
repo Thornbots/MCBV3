@@ -8,8 +8,7 @@
 #include "OdometryUnit.hpp"
 
 namespace subsystems {
-// Experimental and unverified: do not use for navigation or aim. Known errors:
-// README.md#infantry-drivetrain-odometry-experimental
+// Known wrong: not for navigation or aim (README.md#infantry-drivetrain-odometry-experimental).
 class drivetrainOdometry : public OdometryUnit
 {
 public:
@@ -26,78 +25,42 @@ void refresh(){
 
 
 
-// https://control.ros.org/rolling/doc/ros2_controllers/doc/mobile_robot_kinematics.html
 void updateOdometry(){
 
     float wheelVel[4];
 
     for (int motor = 0; motor < 4; motor++)
     {
-        wheelVel[motor] = drivetrain->motorArray[motor]->getEncoder()->getVelocity(); // Radians Per Second
+        wheelVel[motor] = drivetrain->motorArray[motor]->getEncoder()->getVelocity(); // rad/s
     }
 
 
 
 
-    /*  
-    // Original encoder position
 
-    ↙      -     ↖
-
-            ->  (Encoder)
-        
-    ↘      -     ↗
-
-                        ↘  World origin, or wherever it is
-
-    -------------------------
-
-    // Adjusted Coordinate frame 
-            
-            <-      
-                    
-    |        ->      ^
-    v     Adjusted   |    
-            Encoder   
-
-            ->
-
-            |    World origin, or wherever it is   
-            V   
-
-    */
-
-
-    // X&Y velocities relative to the adjusted encoder (45 degree offset)
+    // Axes rotated 45 degrees from the chassis.
     float relativeXvel = wheelVel[0] + wheelVel[2];
     float relativeYvel = wheelVel[1] + wheelVel[3];
 
 
-                            // World origin      -    // Adjusted Robot Base Direction
     float angleAdjustment = drivetrain->imuAngle -  (gimbal->getYawEncoderValue() - (PI/4)); 
 
 
-    // Adjust X and Y components to world coordinates                        // Convert to meters per second
     velX = (relativeXvel*sin(angleAdjustment) + relativeYvel*sin(angleAdjustment)) * wheelRadius;
     velY = (relativeXvel*cos(angleAdjustment) + relativeYvel*cos(angleAdjustment)) * wheelRadius;
-    // Meters per Second
 
 
 
-    // Update Postition
-                    // Update happens once every millisecond
     rawX += velX*(0.001);
     rawY += velY*(0.001);
 }
 
 
 
-// gets the actual encoder value x. doesn't change after relocalize
 float getRawX(){
     return rawX;    
 }
 
-// gets the actual encoder value y. doesn't change after relocalize
 float getRawY(){
     return rawY;
 }
@@ -115,7 +78,6 @@ float getYVel(){
 
 
 
-// I2C Odometry Methods
 virtual void stopMotors(){}; 
 virtual void updateMotor(float, float, float, float){};
 

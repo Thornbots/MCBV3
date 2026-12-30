@@ -10,7 +10,6 @@
 
 using namespace subsystems;
 
-// looks like / \ at the bottom of the screen
 class LaneAssistLines : public GraphicsContainer {
 public:
     LaneAssistLines(GimbalSubsystem* gimbal) : gimbal(gimbal) {
@@ -21,7 +20,6 @@ public:
 
     void update() {
         float pitch = gimbal->getPitchEncoderValue();
-        //vs's in robot space, don't need to rotate with drivetrain, does need to rotate with pitch
         Vector3d rightTop3 = Vector3d{ROBOT_RADIUS, FORWARD_DISTANCE, 0};
         Vector3d rightRef3 = Vector3d{ROBOT_RADIUS, FORWARD_DISTANCE - ROBOT_RADIUS, 0};
         Vector3d leftTop3 = Vector3d{-ROBOT_RADIUS, FORWARD_DISTANCE, 0};
@@ -29,7 +27,6 @@ public:
 
         Vector2d rightTop2 = project(rightTop3, pitch);
         if(rightTop2.getY()<0){
-            //if top line is off the bottom of the screen, don't project the other points and draw nothing
             left.hide();
             right.hide();
             return;
@@ -42,7 +39,7 @@ public:
         Vector2d rightBottom2 = getBottom(rightTop2, rightRef2);
         Vector2d leftBottom2 = getBottom(leftTop2, leftRef2);
 
-        this->show(); //show all the lines I contain
+        this->show();
 
         right.x1 = rightTop2.getX();
         right.y1 = rightTop2.getY();
@@ -56,23 +53,16 @@ public:
         left.x2 = leftBottom2.getX();
         left.y2 = leftBottom2.getY();
 
-        // test stuff
-        // record this drawn value when the head is manually placed pointed horizontally for two different PITCH_OFFSET's
-        // then do a linear regression to find the PITCH_OFFSET you need 
         number._float = gimbal->getPitchEncoderValue();
         
-        // read yaw encoder (analog) (this is blocking, will degrade the performance of other things)
-        // needs gimbal to set it's private variables to public
-        // number._float = gimbal->drivers->adc1_pa6_read() * (-2*PI/4096) + YAW_OFFSET;
     }
 
 
 private:
-    //might be robot specific in the future, but right now standard and hero have the same drivetrain
-    static constexpr float ROBOT_RADIUS = 0.3; //meters
-    static constexpr float FORWARD_DISTANCE = 1.2; //meters, how far forward the laneassistlines extend to
+    static constexpr float ROBOT_RADIUS = 0.3; // m
+    static constexpr float FORWARD_DISTANCE = 1.2; // m
 
-    static constexpr uint16_t THICKNESS = 2;  // pixels
+    static constexpr uint16_t THICKNESS = 2;
 
     GimbalSubsystem* gimbal;
 
@@ -84,13 +74,9 @@ private:
         Vector3d temp;
         Vector3d temp2;
         
-        //currently  we are in robot space, need to get to pivot
         temp2 = Projections::robotSpaceToPivotSpace(in);
-        //now in pivot, rotate by pitch
         temp = temp2.rotatePitch(pitch);
-        //now that we rotated around pivot, go to vtm
         temp2 = Projections::pivotSpaceToVtmSpace(temp);
-        //now get to screen space
         return Projections::vtmSpaceToScreenSpace(temp2);
     }
 

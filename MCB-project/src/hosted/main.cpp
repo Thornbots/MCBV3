@@ -1,6 +1,5 @@
 // Copyright 2026 Thornbots. SPDX-License-Identifier: GPL-3.0-or-later
-// Hardware fixture for the real sentry firmware. stdin/stdout are lockstep IPC;
-// UART1 is a raw PTY. All protocol parsing and control run in the MCB sources.
+// stdin/stdout are lockstep IPC and UART1 is a raw PTY.
 #include <array>
 #include <cstring>
 #include <cstdio>
@@ -52,7 +51,7 @@ int main() {
     debugBytes[1] = 0xa5; debugBytes[2] = 0xff; debugBytes[3] = 0x25;
     hosted::MappingInput mappingInput{};
     uint32_t transitions = 0;
-    // Match main.cpp's static storage (zero-initialized before construction).
+    // Static, like main.cpp's: members rely on zero-initialized storage.
     static src::Drivers drivers;
     static robots::SentryControl control(&drivers);
     drivers.can.initialize();
@@ -98,7 +97,6 @@ int main() {
             const auto loopStarted = std::chrono::steady_clock::now();
             periodUs += std::chrono::duration<float, std::micro>(loopStarted - previousLoop).count();
             previousLoop = loopStarted;
-            // Match the board fixture's physical DBUS switch selection.
             const uint8_t switches = 8 | ((in.mode & 3) == 1 ? 1 : 3) << 4 |
                                       ((in.mode & 4) ? 3 : 1) << 6;
             uint8_t remote[18] = {0, 4, 32, 0, 1, switches, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4};

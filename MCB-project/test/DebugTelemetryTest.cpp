@@ -51,7 +51,6 @@ protected:
             sizeof(value), type, reinterpret_cast<const uint8_t*>(&value));
         ASSERT_EQ(write(sockets[1], &frame, sizeof(value) + 9),
                   static_cast<ssize_t>(sizeof(value) + 9));
-        // Actual parser runs in the 5 us I/O polling loop on board and hosted main.
         for (int i = 0; i < 100; ++i) drivers->uart.updateSerial();
     }
 };
@@ -70,15 +69,15 @@ TEST_F(DebugTelemetryTest, CanHealthCountsVirtualFeedbackAndDropsBusyWindows) {
     auto payload = health.finish(1000, {}, false);
     EXPECT_EQ(payload[45], 1); // CAN1 ID7
     EXPECT_EQ(payload[82], 1); // CAN2 ID5
-    EXPECT_TRUE(yaw.isMotorOnline()); // Taproot processing still runs.
-    EXPECT_EQ(payload[57], 0); // Hosted ESR unavailable.
+    EXPECT_TRUE(yaw.isMotorOnline());
+    EXPECT_EQ(payload[57], 0); // no ESR on hosted
 
     ASSERT_TRUE(control->jetson.sendDebug(nullptr, 0));
     hosted::timeMs = 2000;
     src::reportCanBusHealth(*drivers, control->jetson);
-    EXPECT_FALSE(health.due(2000)); // Busy slot still resets the window.
+    EXPECT_FALSE(health.due(2000));
     const auto next = health.finish(3000, {}, false);
-    EXPECT_EQ(next[1], 2); // Lost window has its own sequence.
+    EXPECT_EQ(next[1], 2);
 }
 #endif
 
@@ -91,7 +90,7 @@ TEST_F(DebugTelemetryTest, LengthBoundsCopyAndSinglePendingSlot) {
     ASSERT_TRUE(jetson.sendDebug(data, 128));
     EXPECT_FALSE(jetson.sendDebug(data, 1));
     data[0] = 99;
-    EXPECT_TRUE(output().empty());  // API only copies, never writes.
+    EXPECT_TRUE(output().empty());
     jetson.refresh();
     auto bytes = output();
     ASSERT_EQ(bytes.size(), 137U);
@@ -148,7 +147,6 @@ TEST_F(DebugTelemetryTest, FloodPreservesMandatorySlotsAndReceiveAcrossPhasesAnd
                     EXPECT_EQ(length, 128U);
                     EXPECT_LE(delayedByDebug, 1U);
                     delayedByDebug = 0;
-                    // Both frames, including two scheduler service intervals, fit before slot two.
                     EXPECT_LE(wireFreeUs +
                         communication::UARTCommunication::wireTimeUs(sizeof(subsystems::Pose) + 9) + 2000,
                         (mandatory + 2U) * 10000ULL);
@@ -178,7 +176,7 @@ TEST_F(DebugTelemetryTest, FloodPreservesMandatorySlotsAndReceiveAcrossPhasesAnd
         EXPECT_EQ(poses, 540U);
         EXPECT_EQ(refs, 60U);
         EXPECT_LE(maxPoseGap, 30U);
-        EXPECT_GT(debug, 200U); // No fixed 100 ms throttle; consume available slack.
+        EXPECT_GT(debug, 200U);
 
     }
 }
@@ -188,7 +186,7 @@ TEST_F(DebugTelemetryTest, DebugWaitsNearSecondDeadlineAndPingWins) {
     hosted::timeMs = 6;
     ASSERT_TRUE(control->jetson.sendDebug(data, sizeof(data)));
     control->jetson.refresh();
-    EXPECT_TRUE(output().empty()); // Insufficient budget before the second deadline.
+    EXPECT_TRUE(output().empty());
     drivers->mapping.receivePing(0, 6);
     hosted::timeMs = 7;
     control->jetson.refresh();
@@ -215,7 +213,7 @@ TEST_F(DebugTelemetryTest, WireDrainUsesEnqueueTimeEvenWhenBufferEmptiesImmediat
     EXPECT_TRUE(drivers->uart.isWireIdle());
     ASSERT_TRUE(drivers->uart.sendMsg(bytes, subsystems::PING, 1));
     hosted::timeMs = 14;
-    EXPECT_TRUE(drivers->uart.isWireIdle()); // Late observation adds no extra frame guard.
+    EXPECT_TRUE(drivers->uart.isWireIdle());
     hosted::timeMs = 15;
     EXPECT_TRUE(drivers->uart.isWireIdle());
 }
@@ -340,7 +338,7 @@ TEST_F(DebugTelemetryTest, TargetStateIsReceivedWithItsReceiptTime) {
     receive(subsystems::TARGET_STATE, sent);
     hosted::timeMs = 1236;
     subsystems::CvTarget wrongType{};
-    EXPECT_FALSE(control->jetson.getCvTarget(&wrongType));  // not consumed by another type
+    EXPECT_FALSE(control->jetson.getCvTarget(&wrongType));
     subsystems::TargetState got{};
     uint32_t receivedMs = 0;
     ASSERT_TRUE(control->jetson.getTargetState(&got, &receivedMs));
@@ -369,8 +367,7 @@ TEST_F(DebugTelemetryTest, AutoAimHoldsAPlannedTargetStateAndDropsItAtTimeout) {
     EXPECT_TRUE(cmd.holdingTargetState);
     EXPECT_NEAR(cmd.deltaX, 2.7f, 0.05f);  // the facing panel, not ts.panel
     EXPECT_NEAR(cmd.deltaY, 0.0f, 0.05f);
-    EXPECT_FALSE(cmd.everRequestedFire);  // measured gimbal has not acquired this panel
-    // The link deadline uses receipt time, independently of carried ages.
+    EXPECT_FALSE(cmd.everRequestedFire);
     hosted::timeMs = 1599;
     cmd.execute();
     EXPECT_TRUE(cmd.holdingTargetState);
@@ -419,7 +416,6 @@ TEST_F(DebugTelemetryTest, TargetMailboxSurvivesIdleTrafficAndDeliversClearBefor
     EXPECT_TRUE(control->jetson.getCvTarget(&idle));
 }
 
-// Issue #172: RELOCALIZE, NAV_GOAL and CV_TARGET arriving before one refresh.
 TEST_F(DebugTelemetryTest, MessageTypesDoNotOverwriteEachOtherInEitherOrder) {
     using namespace subsystems;
     for (bool fixFirst : {true, false}) {
@@ -439,7 +435,7 @@ TEST_F(DebugTelemetryTest, MessageTypesDoNotOverwriteEachOtherInEitherOrder) {
         EXPECT_FLOAT_EQ(control->odo.getX(), fix.x);
         EXPECT_FLOAT_EQ(control->odo.getY(), fix.y);
         const auto bytes = output();
-        ASSERT_EQ(bytes.size(), 10U);  // the RELOCALIZE acknowledgement, PING 7
+        ASSERT_EQ(bytes.size(), 10U);
         EXPECT_EQ(bytes[5], PING);
         EXPECT_EQ(bytes[7], 7);
 
@@ -455,7 +451,6 @@ TEST_F(DebugTelemetryTest, MessageTypesDoNotOverwriteEachOtherInEitherOrder) {
     }
 }
 
-// One contiguous write, so the parser frames every message itself.
 TEST_F(DebugTelemetryTest, BurstThroughParserKeepsTheLatestOfEachType) {
     using namespace subsystems;
     reset(1000);
@@ -475,7 +470,7 @@ TEST_F(DebugTelemetryTest, BurstThroughParserKeepsTheLatestOfEachType) {
         append(NAV_GOAL, NavGoal{10 + n, 20 + n}, sizeof(NavGoal));
         append(CV_TARGET, look, sizeof(look));
     }
-    append(RELOCALIZE, Relocalize{99, 99}, 4);  // wrong size: must not displace the valid fix
+    append(RELOCALIZE, Relocalize{99, 99}, 4);
     ASSERT_EQ(write(sockets[1], burst.data(), burst.size()), static_cast<ssize_t>(burst.size()));
     for (int i = 0; i < 200; ++i) drivers->uart.updateSerial();
 
@@ -483,7 +478,7 @@ TEST_F(DebugTelemetryTest, BurstThroughParserKeepsTheLatestOfEachType) {
     EXPECT_FLOAT_EQ(control->odo.getX(), 5);
     EXPECT_FLOAT_EQ(control->odo.getY(), -5);
     const auto bytes = output();
-    ASSERT_EQ(bytes.size(), 10U);  // latest value applied once, one acknowledgement
+    ASSERT_EQ(bytes.size(), 10U);
     EXPECT_EQ(bytes[7], 7);
     Vector2d position, velocity;
     ASSERT_TRUE(control->jetson.updateROS(&position, &velocity, nullptr));

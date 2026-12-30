@@ -16,8 +16,8 @@ AutoAimAndFireCommand::AutoAimAndFireCommand(src::Drivers* drivers, GimbalSubsys
         indexer(indexer),
         flywheel(flywheel),
         jetson(jetson),
-        odo(odo), //can be nullptr for robots without odometry subsystem
-        adc(adc), //can be nullptr for non-sentries
+        odo(odo),
+        adc(adc),
         isManualControl(isManualControl),
         planner(makeTuning(initialShotVelocity))
 {
@@ -81,13 +81,12 @@ void AutoAimAndFireCommand::execute() {
     }
 
     const uint32_t nowMs = tap::arch::clock::getTimeMilliseconds();
-    // Aim with the referee-measured muzzle speed once shots have been seen (README.md#muzzle-speed-trim).
     if (flywheel != nullptr) {
         const float muzzleMps = flywheel->getPredictedMuzzleSpeed();
         if (std::abs(muzzleMps - planner.tuning().v_muzzle_mps) > MUZZLE_RETUNE_MPS) planner.set_tuning(makeTuning(muzzleMps));
     }
 
-    // Idle look point: aimed at for its validity, never fired at.
+    // Idle look point: never fired at.
     CvTarget newCvTarget{};
     if(jetson->getCvTarget(&newCvTarget)) {
         cvTarget = newCvTarget;
@@ -107,7 +106,6 @@ void AutoAimAndFireCommand::execute() {
         patrolPermitted = (newState.flags & TARGET_STATE_FLAG_TYPE_C_BASED_PATROL) != 0;
     }
 
-    // odo can be nullptr for robots without odometry
     float odoAimX = 0;
     float odoAimY = 0;
     float odoVelX = 0;
@@ -144,12 +142,10 @@ void AutoAimAndFireCommand::execute() {
     bool needToTurnToHit = !haveTargetState && turnToHitPermitted && drivers->hitTracker.didHitThisControlCycle();
     turningToHit &= turnToHitPermitted && !haveTargetState;
 
-    // set variables that ui debug can use
     const bool haveAim = haveTargetState ? plan.valid : !cvTargetValidTimeout.isStopped();
     targeting = allowGimbal&&haveAim&&!(needToTurnToHit||turningToHit);
     if(isManualControl) targeting &= haveTargetState&&drivers->remote.getMouseR();
-    // The aim point and getAim* share the raw aim frame, never relocalized. The gimbal's world yaw is
-    // the IMU's, counterclockwise and zero at power-on, so take the start's yaw off
+    // World yaw is the IMU's: counterclockwise and zero at power-on, so take the start yaw off.
     const bool aimAtState = haveTargetState && plan.valid;
     const Vector3d aimWorld = aimAtState ? Vector3d{plan.aim.x, plan.aim.y, plan.aim.z} : Vector3d{cvTarget.x, cvTarget.y, cvTarget.z};
     Vector2d deltaXY{aimWorld.getX() - odoAimX, aimWorld.getY() - odoAimY};
@@ -159,8 +155,7 @@ void AutoAimAndFireCommand::execute() {
     deltaX = deltasAdjusted.getX();
     deltaY = deltasAdjusted.getY();
     deltaZ = deltasAdjusted.getZ();
-    // The barrel sits OFFSET_X_PITCH_PIVOT_TO_BARREL right of the yaw axis; turn so its line,
-    // not the axis's, passes through the target.
+    // Turn so the barrel's line, not the yaw axis's, passes through the target.
     const float range = std::max(deltaXY.magnitude(), std::abs(Projections::OFFSET_X_PITCH_PIVOT_TO_BARREL) + 1e-3f);
     targetYaw = deltaXY.angle() + std::asin(Projections::OFFSET_X_PITCH_PIVOT_TO_BARREL / range) - odoStartYaw;
     targetPitch = aimAtState ? plan.pitch : Reticle::solveForPitch(deltaXY.magnitude(), deltaZ);
@@ -170,11 +165,8 @@ void AutoAimAndFireCommand::execute() {
     }
     targeting &= std::isfinite(targetYaw) && std::isfinite(targetPitch);
 
-    if (targeting) { //do position-based aiming
-        // The MCB planner already led the target; here we only need simple projectile
-        // motion to a point. Positions are in the field frame, so we adjust as odo moves.
+    if (targeting) {
 
-        // Note that for gimbal subsystem, positive pitch is downward.
         if (aimAtState) {
             gimbal->setAnglesWithRates(targetYaw, targetPitch, plan.yaw_rate, plan.pitch_rate);
         } else {
@@ -197,19 +189,14 @@ void AutoAimAndFireCommand::execute() {
     } else {
         if(isManualControl){
             MouseMoveCommand::executeWith(drivers, gimbal);
-        } else if (allowGimbal && !haveTargetState){ //automatic movement
-            // getAngleToTurnForSentry() returns a world-frame hit bearing for one control cycle.
-            // Preserve that bearing as an absolute yaw target while the turret turns toward it.
+        } else if (allowGimbal && !haveTargetState){
             if (needToTurnToHit) {
-                // The tracker already expressed the hit bearing in the gimbal's world-yaw frame.
                 hitTargetYaw = angleToTurnForSentry;
                 turningToHit = true;
                 hitTurnStartTime = tap::arch::clock::getTimeMilliseconds();
             }
 
             if (turningToHit && tap::arch::clock::getTimeMilliseconds() - hitTurnStartTime < HIT_TURN_DURATION) {
-                // Hold the heading toward the hit. A target state arriving ends the turn
-                // (turningToHit is cleared above), so the aim branch takes over.
                 gimbal->setAngles(hitTargetYaw, PATROL_PITCH);
             } else {
                 turningToHit = false;
@@ -242,7 +229,6 @@ void AutoAimAndFireCommand::execute() {
         }
     }
     
-    // Green: tracking an assigned target.
     drivers->leds.set(tap::gpio::Leds::Green, targeting && holdingTargetState);
 }
 

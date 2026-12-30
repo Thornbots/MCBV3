@@ -73,25 +73,25 @@ Trigger::Trigger(Drivers* drivers, MouseScrollDirection direction)
 }
 Trigger Trigger::operator&(std::function<bool()> trigger)
 {
-    auto triggerCpy = m_condition; //done to lower context switching. Allows dealloc of triggers made in the lambda
+    auto triggerCpy = m_condition;
     return Trigger(m_drivers, [triggerCpy, trigger]() { return triggerCpy() && trigger(); });
 }
 
 Trigger Trigger::operator!()
 {   
-    auto triggerCpy = m_condition; //done to lower context switching. Allows dealloc of triggers made in the lambda
+    auto triggerCpy = m_condition;
     return Trigger(m_drivers, [triggerCpy]() { return !triggerCpy(); });
 }
 
 Trigger Trigger::operator|(std::function<bool()> trigger)
 {   
-    auto triggerCpy = m_condition; //done to lower context switching. Allows dealloc of triggers made in the lambda
+    auto triggerCpy = m_condition;
     return Trigger(m_drivers, [triggerCpy, trigger]() { return triggerCpy() || trigger(); });
 }
 
 Trigger Trigger::operator^(std::function<bool()> trigger)
 {
-    auto triggerCpy = m_condition; //done to lower context switching. Allows dealloc of triggers made in the lambda
+    auto triggerCpy = m_condition;
     return Trigger(m_drivers, [triggerCpy, trigger]() { return triggerCpy() ^ trigger(); });
 }
 
@@ -110,15 +110,11 @@ void Trigger::update()
     m_lastValue = value;
     m_toggleState = (changed && value) ? !m_toggleState : m_toggleState;
 
-    // no change? no commands get cancelled
-
     if (!changed) return;
-    // schedule commands as needed
     safeSchedule(value ? m_onTrueCommands : m_onFalseCommands);
     safeSchedule(value ? m_whileTrueCommands : m_whileFalseCommands);
    
 
-    // cancel commands as needed
     safeCancel(value ? m_whileFalseCommands : m_whileTrueCommands);
 
     if(value){

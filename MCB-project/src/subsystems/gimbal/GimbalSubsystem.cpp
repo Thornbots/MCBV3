@@ -12,7 +12,6 @@ namespace subsystems {
 using namespace tap::communication::serial;
 float encoderOffset = YAW_OFFSET;
 #ifdef MCB_HOSTED
-// The hosted fixture starts with the yaw shaft homed to the simulated joint.
 static constexpr float hostedYawHome = YAW_OFFSET;
 #endif
 GimbalSubsystem::GimbalSubsystem(src::Drivers* drivers, tap::motor::DjiMotor* yaw, tap::motor::DjiMotor* pitch) : tap::control::Subsystem(drivers), drivers(drivers), motorYaw(yaw), motorPitch(pitch) {
@@ -31,8 +30,7 @@ void GimbalSubsystem::initialize() {
 }
 void GimbalSubsystem::refresh() {
 #ifdef MCB_HOSTED
-    // Taproot's first rotor angle is positive even just below zero. The
-    // fixture boots at joint zero, so choose the rotor turn nearest home.
+    // Taproot's first rotor angle is never negative, so choose the rotor turn nearest home.
     if (!hostedYawHomed && isYawMotorOnline() && tap::arch::clock::getTimeMilliseconds() > 0) {
         const float rotor = motorYaw->getEncoder()->getPosition().getUnwrappedValue();
         hostedYawRotorBias = rotor - std::remainder(rotor, 2 * PI);
@@ -48,7 +46,7 @@ void GimbalSubsystem::refresh() {
 #if defined(INFANTRY) or defined(HERO)
     gimbalPitchAngularVelocity = drivers->bmi088.getGx();
 
-    // this happens to work because the X axis is alined with the pitch axis
+    // The BMI088 x axis lies along the pitch axis.
     gimbalPitchAngleRelativeWorld = drivers->bmi088.getRoll();
     holdTilt = gimbalPitchAngleRelativeWorld;
     holdTiltRate = gimbalPitchAngularVelocity;
@@ -93,7 +91,6 @@ void GimbalSubsystem::setAnglesWithRates(float yaw, float pitch, float yawRate, 
 }
 
 float GimbalSubsystem::toEncoderPitch(float worldPitch) const {
-    // Chicken mode: hold world pitch against base tilt; see README.md#base-tilt.
     const float tilt = PITCH_HOLDS_WORLD ? holdTilt : 0.0f;
     return std::clamp(worldPitch - tilt, -MAX_PITCH_DOWN, MAX_PITCH_UP);
 }
@@ -113,7 +110,6 @@ void GimbalSubsystem::updateMotors(float changeInTargetYaw, float targetPitch) {
 
 void GimbalSubsystem::applyYawSetpoint(float changeInTargetYaw, float targetPitch, float targetYawRate) {
     resetEncoderIfGainPower();
-    // prevTargetPitch is world pitch, like setAnglesWithRates, so the stick and mouse accumulate in it.
     prevTargetPitch = std::clamp(targetPitch, -MAX_PITCH_DOWN, MAX_PITCH_UP);
     driveTrainEncoder = getYawEncoderValue();
     yawEncoderCache = driveTrainEncoder;
@@ -127,16 +123,14 @@ float GimbalSubsystem::getPrevTargetPitch() { return prevTargetPitch; }
 void GimbalSubsystem::resetEncoderIfGainPower() {
     const bool ready = motorYaw->isMotorOnline() && drivers->remote.isConnected();
 #if defined(HERO) || defined(INFANTRY)
-    // Nothing can measure the head's angle again, so zero only until the robot is first ready to
-    // drive. After that the motor's own turn count outlives a dropout. README.md#yaw-zero-on-hero-and-standard
+    // Nothing can measure the head angle again: zeroing after the first ready would lose it.
     if (yawZeroed) return;
     yawZeroed = ready;
 #else
     if (ready) return;
 #endif
-    // temp standard and hero don't have yaw encoder
 #if defined(SENTRY)
-    encoderOffset = drivers->adc1_pa6_read() * (-2 * PI / 4096) + YAW_OFFSET;  // adc read is blocking right now.
+    encoderOffset = drivers->adc1_pa6_read() * (-2 * PI / 4096) + YAW_OFFSET;
 #endif
     motorYaw->getEncoder()->resetEncoderValue();
 #ifdef MCB_HOSTED
@@ -148,8 +142,6 @@ void GimbalSubsystem::stopMotors() {
     pitchMotorVoltage = 0;
     yawMotorVoltage = 0;
 
-    // all robots with 3508 turrets
-    // all robots with 3508 turrets
     resetEncoderIfGainPower();
     targetYawAngleWorld = yawAngleRelativeWorld;
 
@@ -169,7 +161,6 @@ void GimbalSubsystem::reZeroYaw() {
     targetYawAngleWorld = 0.0;
 }
 
-// assume yawAngleRelativeWorld is in radians, not sure
 int GimbalSubsystem::getYawVoltage(
     [[maybe_unused]] float driveTrainAngularVelocity,
     [[maybe_unused]] float yawAngleRelativeWorld,
@@ -188,7 +179,7 @@ int GimbalSubsystem::getYawVoltage(
 #endif
 }
 
-// Encoder-frame target and joint state; targetRate defaults to the target's change.
+// Encoder frame, rad and rad/s; targetRate defaults to the target's own change.
 int GimbalSubsystem::getPitchVoltage([[maybe_unused]] float targetAngle, [[maybe_unused]] float pitchAngleRelativeGimbal, [[maybe_unused]] float pitchAngularVelocity, [[maybe_unused]] float dt, [[maybe_unused]] std::optional<float> targetRate) {
 #if defined(pitch_sysid)
     return distPitch(gen);
@@ -209,10 +200,10 @@ float GimbalSubsystem::getYawEncoderValue() {
 #endif
 }
 
-float GimbalSubsystem::getPitchEncoderValue() {  // more like get pitch relative to frame
+float GimbalSubsystem::getPitchEncoderValue() {
     float raw = (motorPitch->getEncoder()->getPosition().getUnwrappedValue());
-    // The boot encoder reading is single-turn, so it is only known modulo one
-    // motor turn: 2*PI/PITCH_RATIO of pitch. Pick the angle nearest zero.
+    // The boot reading is single-turn, so pitch is known modulo 2*PI/PITCH_RATIO: take the
+    // angle nearest zero.
     pitchAngle = std::remainder(raw / PITCH_RATIO - PITCH_OFFSET, 2 * PI / PITCH_RATIO);
     SetPitchOffsettoEXACTLYthisNumberWhenTheHeadisHeldFlat = raw/PITCH_RATIO;
     return pitchAngle;

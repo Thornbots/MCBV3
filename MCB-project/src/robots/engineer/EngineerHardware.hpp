@@ -11,17 +11,15 @@ using namespace tap::can;
 
 namespace robots
 {
-// Legacy hardware assignments retained for the engineer target pending calibration.
+// Not built: robot=engineer uses InfantryHardware. Uncalibrated legacy assignments.
 class EngineerHardware
 {
 public:
     explicit EngineerHardware(src::Drivers* drivers) : drivers(drivers) {}
 
-    //drivers
     src::Drivers* drivers;
     Servo servo{drivers, tap::gpio::Pwm::C1, 0.6f, 0.2f, 0.01f};
 
-    //motors 
     src::TelemetryDjiMotor flywheelMotor1{drivers, MotorId::MOTOR5, CanBus::CAN_BUS2, true, "Flywheel"};
     src::TelemetryDjiMotor flywheelMotor2{drivers, MotorId::MOTOR8, CanBus::CAN_BUS2, false, "Flywheel"};
 
@@ -38,4 +36,4 @@ public:
 
 };
 
-}  // namespace ThornBots
+}  // namespace robots

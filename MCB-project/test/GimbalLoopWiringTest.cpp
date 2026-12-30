@@ -8,8 +8,7 @@
 #include "test/control/GimbalLoop.hpp"
 #include "test/control/SentryParameters.hpp"
 
-// The control sim (README.md#control-sim) repeats GimbalSubsystem's wiring around
-// the shipped controllers. Run both on one plant: their CAN commands must agree.
+// The control sim copies GimbalSubsystem's wiring: both must send the same commands.
 namespace {
 using namespace control_sim;
 
@@ -51,7 +50,7 @@ TEST(GimbalLoopWiring, SimMatchesGimbalSubsystem) {
         Feedback f = plant.feedback();
         const Imu imu = plant.imu();
         yawTurns = f.yawEncoder * YAW_TOTAL_RATIO;
-        // The pitch motor is mounted inverted; its encoder zero is PITCH_OFFSET.
+        // The pitch motor is inverted and its encoder zero is PITCH_OFFSET.
         feed(yawMotor, yawTurns, static_cast<int>(f.yawRpm));
         feed(pitchMotor, -(f.pitchEncoder + PITCH_OFFSET) * PITCH_RATIO, -static_cast<int>(f.pitchRpm));
         hosted::sensors.gyroX = imu.gx;
@@ -62,7 +61,7 @@ TEST(GimbalLoopWiring, SimMatchesGimbalSubsystem) {
         control.gimbal.setAnglesWithRates(d.yaw, d.pitch, d.yawRate, d.pitchRate);
         ++hosted::timeMs;
         EXPECT_NEAR(control.gimbal.getPitchEncoderValue(), f.pitchEncoder, 6e-4);
-        f.pitchEncoder = control.gimbal.getPitchEncoderValue();  // one more quantisation
+        f.pitchEncoder = control.gimbal.getPitchEncoderValue();
         sim.tick(f, imu, d);
 
         const int yaw = yawMotor.getOutputDesired(), pitch = -pitchMotor.getOutputDesired();
@@ -74,7 +73,7 @@ TEST(GimbalLoopWiring, SimMatchesGimbalSubsystem) {
         plant.step(yaw, pitch, d.chassisRate, d.baseMoment);
     }
     hosted::sensors = {};
-    // Rounding of yaw at 2 pi, against commands of thousands of counts.
+    // Rounding of yaw at 2 pi.
     EXPECT_LE(worstYaw, 20);
     EXPECT_LE(worstPitch, 2);
     EXPECT_GT(largestYaw, 2000);

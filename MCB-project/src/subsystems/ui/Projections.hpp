@@ -9,57 +9,52 @@ class Projections {
 public:
 
 #if defined(HERO)
-//no OFFSET_X_ROBOT_TO_PITCH_PIVOT because pitch rotates around x
-static constexpr float OFFSET_Y_ROBOT_TO_PITCH_PIVOT = 0;  // meters, forward distance from robot center to pitch rotate point, positive means it is in front of robot center
-static constexpr float OFFSET_Z_ROBOT_TO_PITCH_PIVOT = 0.75; //meters, vertical distance from floor to pitch rotate point, positive means gimbal is above the floor (kind of has to be positive)
+static constexpr float OFFSET_Y_ROBOT_TO_PITCH_PIVOT = 0;  // m, forward from the robot centre
+static constexpr float OFFSET_Z_ROBOT_TO_PITCH_PIVOT = 0.75; // m, above the floor
 
-static constexpr float OFFSET_X_PITCH_PIVOT_TO_VTM = 0; //meters, side to side distance from robot center to vtm, positive means vtm is to the right of robot center
-static constexpr float OFFSET_Y_PITCH_PIVOT_TO_VTM = 0.155; //meters, forward distance from pitch rotate point to vtm, positive means vtm is in front of pitch pivot point
-static constexpr float OFFSET_Z_PITCH_PIVOT_TO_VTM = 0.0785; //meters, vertical distance from pitch rotate point to vtm, positive means vtm is above the pitch pivot point
+static constexpr float OFFSET_X_PITCH_PIVOT_TO_VTM = 0; // m, right
+static constexpr float OFFSET_Y_PITCH_PIVOT_TO_VTM = 0.155; // m, forward
+static constexpr float OFFSET_Z_PITCH_PIVOT_TO_VTM = 0.0785; // m, up
 
-static constexpr float OFFSET_X_PITCH_PIVOT_TO_BARREL = 0; //meters, like OFFSET_X_PITCH_PIVOT_TO_VTM but for where shots exit. Exit velocity is in JetsonSubsystemConstants.hpp, as J
-static constexpr float OFFSET_Y_PITCH_PIVOT_TO_BARREL = 0.188; //meters
-static constexpr float OFFSET_Z_PITCH_PIVOT_TO_BARREL = 0; //meters
-#elif defined(SENTRY) || defined(INFANTRY)  // same gimbal
-//no OFFSET_X_ROBOT_TO_PITCH_PIVOT because pitch rotates around x
-static constexpr float OFFSET_Y_ROBOT_TO_PITCH_PIVOT = 0;  // meters, forward distance from robot center to pitch rotate point, positive means it is in front of robot center
+static constexpr float OFFSET_X_PITCH_PIVOT_TO_BARREL = 0; // m, right
+static constexpr float OFFSET_Y_PITCH_PIVOT_TO_BARREL = 0.188; // m, forward
+static constexpr float OFFSET_Z_PITCH_PIVOT_TO_BARREL = 0; // m, up
+#elif defined(SENTRY) || defined(INFANTRY)
+static constexpr float OFFSET_Y_ROBOT_TO_PITCH_PIVOT = 0;  // m, forward from the robot centre
 
-// CAD: thornbots_pkg sentry.urdf.xacro headlink 0.2675 + headpitch 0.136 above the wheel datum.
-// Do not tune this to move the aim; a range-dependent miss belongs in SHOT_PITCH_DOWN_BIAS.
-static constexpr float OFFSET_Z_ROBOT_TO_PITCH_PIVOT = 0.4035; //meters, vertical distance from floor to pitch rotate point, positive means gimbal is above the floor (kind of has to be positive)
+// From CAD. Never tune this to move the aim: a range-dependent miss belongs in
+// SHOT_PITCH_DOWN_BIAS.
+static constexpr float OFFSET_Z_ROBOT_TO_PITCH_PIVOT = 0.4035; // m, above the floor
 
-static constexpr float OFFSET_X_PITCH_PIVOT_TO_VTM = 0; //meters, side to side distance from robot center to vtm, positive means vtm is to the right of robot center
-static constexpr float OFFSET_Y_PITCH_PIVOT_TO_VTM = 0.1212; //meters, forward distance from pitch rotate point to vtm, positive means vtm is in front of pitch pivot point
-static constexpr float OFFSET_Z_PITCH_PIVOT_TO_VTM = 0.0882; //meters, vertical distance from pitch rotate point to vtm, positive means vtm is above the pitch pivot point
+static constexpr float OFFSET_X_PITCH_PIVOT_TO_VTM = 0; // m, right
+static constexpr float OFFSET_Y_PITCH_PIVOT_TO_VTM = 0.1212; // m, forward
+static constexpr float OFFSET_Z_PITCH_PIVOT_TO_VTM = 0.0882; // m, up
 
-static constexpr float OFFSET_X_PITCH_PIVOT_TO_BARREL = -0.0019; //meters, like OFFSET_X_PITCH_PIVOT_TO_VTM but for where shots exit (2026-10-26 low-res CAD bore: 1.9 mm left of the yaw axis). Exit velocity is in JetsonSubsystemConstants.hpp, as J
-static constexpr float OFFSET_Y_PITCH_PIVOT_TO_BARREL = 0.173; //meters, CAD bore front ahead of the pitch axis (thornbots_pkg README, muzzle)
-static constexpr float OFFSET_Z_PITCH_PIVOT_TO_BARREL = 0; //meters
-#else                    // old infantry
-//no OFFSET_X_ROBOT_TO_PITCH_PIVOT because pitch rotates around x
-static constexpr float OFFSET_Y_ROBOT_TO_PITCH_PIVOT = 0;  // meters, forward distance from robot center to pitch rotate point, positive means it is in front of robot center
-static constexpr float OFFSET_Z_ROBOT_TO_PITCH_PIVOT = 0.36; //meters, vertical distance from floor to pitch rotate point, positive means gimbal is above the floor (kind of has to be positive)
+static constexpr float OFFSET_X_PITCH_PIVOT_TO_BARREL = -0.0019; // m, right: the bore is 1.9 mm left of the yaw axis in CAD
+static constexpr float OFFSET_Y_PITCH_PIVOT_TO_BARREL = 0.173; // m, forward to the bore front in CAD
+static constexpr float OFFSET_Z_PITCH_PIVOT_TO_BARREL = 0; // m, up
+#else
+static constexpr float OFFSET_Y_ROBOT_TO_PITCH_PIVOT = 0;  // m, forward from the robot centre
+static constexpr float OFFSET_Z_ROBOT_TO_PITCH_PIVOT = 0.36; // m, above the floor
 
-static constexpr float OFFSET_X_PITCH_PIVOT_TO_VTM = 0; //meters, side to side distance from robot center to vtm, positive means vtm is to the right of robot center
-static constexpr float OFFSET_Y_PITCH_PIVOT_TO_VTM = 0; //meters, forward distance from pitch rotate point to vtm, positive means vtm is in front of pitch pivot point
-static constexpr float OFFSET_Z_PITCH_PIVOT_TO_VTM = 0; //meters, vertical distance from pitch rotate point to vtm, positive means vtm is above the pitch pivot point
+static constexpr float OFFSET_X_PITCH_PIVOT_TO_VTM = 0; // m, right
+static constexpr float OFFSET_Y_PITCH_PIVOT_TO_VTM = 0; // m, forward
+static constexpr float OFFSET_Z_PITCH_PIVOT_TO_VTM = 0; // m, up
 
-static constexpr float OFFSET_X_PITCH_PIVOT_TO_BARREL = 0; //meters, like OFFSET_X_PITCH_PIVOT_TO_VTM but for where shots exit. Exit velocity is in JetsonSubsystemConstants.hpp
-static constexpr float OFFSET_Y_PITCH_PIVOT_TO_BARREL = 0; //meters
-static constexpr float OFFSET_Z_PITCH_PIVOT_TO_BARREL = 0; //meters
+static constexpr float OFFSET_X_PITCH_PIVOT_TO_BARREL = 0; // m, right
+static constexpr float OFFSET_Y_PITCH_PIVOT_TO_BARREL = 0; // m, forward
+static constexpr float OFFSET_Z_PITCH_PIVOT_TO_BARREL = 0; // m, up
 #endif
 
 #if defined(SENTRY) || defined(INFANTRY)
-// Shots leave this far below where the solver aims (rad, + = down, gimbal pitch sign): camera/barrel
-// boresight or flywheel lift. Fit 2026-10-31 at 0.042: on target at 3 m, over the panel at 1 m.
+// rad, positive down: shots leave this far below where the solver aims.
 #if defined(SENTRY)
-// Less 0.018 rad: the head sagged that far below its setpoint during the fit, until the
-// 2026-12-26 pitch gains. Refit after changing those (README.md#controller-integration).
+// Fits only the current pitch gains: refit after changing them (README.md).
 static constexpr float SHOT_PITCH_DOWN_BIAS = 0.024f;
 #else
 static constexpr float SHOT_PITCH_DOWN_BIAS = 0.042f;
 #endif
-// Quadratic drag per metre, rho*Cd*A/(2m), for a 3.2 g 17 mm ball with sphere Cd 0.47 (not fitted).
+// 1/m: rho*Cd*A/(2m) for a 3.2 g, 17 mm sphere with Cd 0.47; not fitted.
 static constexpr float SHOT_DRAG_PER_METER = 0.02f;
 #else
 static constexpr float SHOT_PITCH_DOWN_BIAS = 0;
@@ -72,34 +67,28 @@ static constexpr float SHOT_DRAG_PER_METER = 0;
             OFFSET_X_PITCH_PIVOT_TO_BARREL, 9.80665f};
     }
 
-    /** robot space is defined as: center of robot at (x, y)=(0, 0), ground at z=0, 
-     * positive x is to the right, positive y is forward, positive z is above
-     * make sure to rotate pitch on the output*/ 
+    // Robot space: robot centre, z = 0 at the floor. All spaces: x right, y forward, z up.
+    // Apply pitch to the output.
     static Vector3d robotSpaceToPivotSpace(Vector3d& v){
         return Vector3d(v.getX(), v.getY() - OFFSET_Y_ROBOT_TO_PITCH_PIVOT, v.getZ() - OFFSET_Z_ROBOT_TO_PITCH_PIVOT);
     }
 
     
-    /** pivot space is defined as: center of pitch pivot point at origin, 
-     * positive x is to the right, positive y is forward, positive z is above */ 
+    // Pivot space: origin on the pitch axis.
     static Vector3d pivotSpaceToVtmSpace(Vector3d& v){
         return Vector3d(v.getX() - OFFSET_X_PITCH_PIVOT_TO_VTM, v.getY() - OFFSET_Y_PITCH_PIVOT_TO_VTM, v.getZ() - OFFSET_Z_PITCH_PIVOT_TO_VTM);
     }
 
-    /** barrel space is defined as: origin is where the projectile gets launched from at the initialShotVelocity from JetsonSubsystemConstants.hpp
-     * positive x is to the right, positive y is forward, positive z is above */ 
+    // Barrel space: origin where the shot leaves.
     static Vector3d pivotSpaceToBarrelSpace(Vector3d& v){
         return Vector3d(v.getX() - OFFSET_X_PITCH_PIVOT_TO_BARREL, v.getY() - OFFSET_Y_PITCH_PIVOT_TO_BARREL, v.getZ() - OFFSET_Z_PITCH_PIVOT_TO_BARREL);
     }
 
-    /** barrel space is defined as: origin is where the projectile gets launched from at the initialShotVelocity from JetsonSubsystemConstants.hpp
-     * positive x is to the right, positive y is forward, positive z is above */ 
     static Vector3d barrelSpaceToPivotSpace(Vector3d& v){
         return Vector3d(OFFSET_X_PITCH_PIVOT_TO_BARREL - v.getX(), OFFSET_Y_PITCH_PIVOT_TO_BARREL - v.getY(), OFFSET_Z_PITCH_PIVOT_TO_BARREL - v.getZ());
     }
 
-    /** vtm space is defined as: vtm at origin, positive x is to the right, positive y is forward, positive z is above 
-        these numbers are from aruw, projection_utils.hpp, and aren't robot specific*/ 
+    // VTM space: origin at the camera. Constants from aruw's projection_utils.hpp.
     static Vector2d vtmSpaceToScreenSpace(Vector3d& v) {
         return Vector2d(923.4504870*v.getX()/v.getY() + 960, 951.2135278*v.getZ()/v.getY() + 540);
     }

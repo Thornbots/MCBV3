@@ -9,23 +9,22 @@ constexpr float kForward[3] = {1, 0, 0};
 constexpr float kDt = 0.001f;
 constexpr float kPi = 3.14159265f;
 constexpr float kDeg = kPi / 180;
-constexpr BaseTiltTuning kTuning{2.0f, 30.0f, 5 * kDeg};  // BASE_TILT
+constexpr BaseTiltTuning kTuning{2.0f, 30.0f, 5 * kDeg};
 
 BaseTilt make() { return BaseTilt(kForward, -1.0f, kTuning); }
-// Turns the head by `angle` over 0.3 s with a gyro `leak` rad off the yaw axis.
+// leak: rad between the gyro and the yaw axis.
 void turn(BaseTilt& tilt, float angle, float leak) {
     for (int i = 0; i < 300; ++i) {
         const float rate = angle / 0.15f * std::pow(std::sin(kPi * (i + 0.5f) / 300), 2);
         tilt.update(0, leak * rate, rate, kDt);
     }
 }
-// Real gyro noise: some axis changes every tick.
+// Noise, or the gyro counts as dead.
 void settle(BaseTilt& tilt, float seconds) {
     for (int i = 0; i < seconds / kDt; ++i) tilt.update(i % 2 ? 1e-3f : -1e-3f, 0, 0, kDt);
 }
 }  // namespace
 
-// A 3 deg nose-down pitch (IMU +y) reads +3 deg in a down-positive encoder sense.
 TEST(BaseTilt, TracksFastPitchInEncoderSense) {
     BaseTilt tilt = make();
     const float rate = 3 * kDeg / 0.05f;
@@ -34,7 +33,6 @@ TEST(BaseTilt, TracksFastPitchInEncoderSense) {
     EXPECT_GT(tilt.rate, 0.9f * rate);
 }
 
-// Roll about the barrel axis, or yaw while level, does not tilt the barrel.
 TEST(BaseTilt, IgnoresRollAndLevelYaw) {
     BaseTilt roll = make(), yaw = make();
     for (int i = 0; i < 50; ++i) {
@@ -45,7 +43,6 @@ TEST(BaseTilt, IgnoresRollAndLevelYaw) {
     EXPECT_NEAR(yaw.angle, 0.0f, 1e-4f);
 }
 
-// A held tilt decays, and a gyro bias settles at bias times tau.
 TEST(BaseTilt, FadesHeldTiltAndBias) {
     BaseTilt tilt = make();
     for (int i = 0; i < 50; ++i) tilt.update(0, 1.0f, 0, kDt);
@@ -53,8 +50,6 @@ TEST(BaseTilt, FadesHeldTiltAndBias) {
     EXPECT_NEAR(tilt.angle, 0.002f, 0.001f);
 }
 
-// Five minutes of gyro bias, then a head turn. The old filter kept the drift, about
-// 8 deg here, and showed it as tilt on every turn (2026-12-06 bag).
 TEST(BaseTilt, DriftDoesNotAppearWhenTheHeadTurns) {
     BaseTilt tilt = make();
     for (int i = 0; i < 300000; ++i) tilt.update(i % 2 ? 1e-3f : -1e-3f, 0.0005f, 0, kDt);
@@ -62,7 +57,6 @@ TEST(BaseTilt, DriftDoesNotAppearWhenTheHeadTurns) {
     EXPECT_LT(std::abs(tilt.angle), 0.2f * kDeg);
 }
 
-// A gyro 5 deg off the yaw axis reads each turn as tilt until the first turns teach it.
 TEST(BaseTilt, LearnsAMisalignedGyro) {
     BaseTilt tilt = make();
     turn(tilt, kPi / 2, 5 * kDeg);
@@ -73,7 +67,6 @@ TEST(BaseTilt, LearnsAMisalignedGyro) {
     EXPECT_LT(std::abs(tilt.angle), 0.6f * kDeg);
 }
 
-// What it learned about turns must not hide a real tilt.
 TEST(BaseTilt, StillSeesTiltAfterLearning) {
     BaseTilt tilt = make();
     for (int i = 0; i < 4; ++i) turn(tilt, i % 2 ? -kPi / 2 : kPi / 2, 5 * kDeg);
@@ -82,7 +75,6 @@ TEST(BaseTilt, StillSeesTiltAfterLearning) {
     EXPECT_NEAR(tilt.angle, 3 * kDeg, 0.3f * kDeg);
 }
 
-// Sim's worst braking dip, 4 deg over 0.3 s, against #162's 1 deg.
 TEST(BaseTilt, HoldAngleFollowsABrakingDip) {
     BaseTilt tilt = make();
     const float w = kPi / 0.3f, half = 2.0f * kDeg;
@@ -94,7 +86,6 @@ TEST(BaseTilt, HoldAngleFollowsABrakingDip) {
     EXPECT_LT(worst, 0.2f * kDeg);
 }
 
-// Missing data: NaN or infinity adds nothing, and the held tilt fades.
 TEST(BaseTilt, NonFiniteReadingsFadeOut) {
     BaseTilt tilt = make();
     for (int i = 0; i < 50; ++i) tilt.update(0, 1.0f, 0, kDt);
@@ -108,7 +99,6 @@ TEST(BaseTilt, NonFiniteReadingsFadeOut) {
     EXPECT_TRUE(tilt.live);
 }
 
-// Stale data: a gyro stuck at 1 rad/s stops counting after 50 ms, then fades.
 TEST(BaseTilt, FrozenReadingsFadeOut) {
     BaseTilt tilt = make();
     float worst = 0;
@@ -121,7 +111,6 @@ TEST(BaseTilt, FrozenReadingsFadeOut) {
     EXPECT_NEAR(tilt.holdAngle, 0, 0.1f * kDeg);
 }
 
-// Wrong data: however large the reading, the pitch loop corrects at most 5 deg.
 TEST(BaseTilt, HoldIsLimited) {
     BaseTilt tilt = make();
     for (int i = 0; i < 500; ++i) tilt.update(i % 2 ? 1e-3f : 0, 2.0f, 0, kDt);

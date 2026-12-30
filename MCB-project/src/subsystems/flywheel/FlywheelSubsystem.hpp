@@ -18,10 +18,9 @@ static tap::arch::PeriodicMilliTimer shooterControllerTimer(2);
 static tap::arch::PeriodicMilliTimer secondTimer(100);
 class FlywheelSubsystem : public tap::control::Subsystem
 {
-public:  // Public Variables
-// constexpr static float PI = 3.14159;
+public:
 
-private:  // Private Variables
+private:
 src::Drivers* drivers;
 
 tap::motor::DjiMotor* motorFlywheel1;
@@ -36,44 +35,29 @@ int32_t flyWheel2Voltage = 0;
 int targetMotorRPM;
 src::MuzzleSpeedTrim muzzleTrim{{initialShotVelocity, MUZZLE_TRIM_MIN_SCALE, MUZZLE_TRIM_MAX_SCALE,
                                   MUZZLE_TRIM_ALPHA, 0.5f * initialShotVelocity, 1.6f * initialShotVelocity}};
-int startupCounter; //used to disable the random shooting on startup
+int startupCounter; // holds the flywheels off just after the remote connects, against a random spin-up
 
 bool robotDisabled = false;
 
-public:  // Public Methods 
+public:
     FlywheelSubsystem(src::Drivers* drivers, tap::motor::DjiMotor* flywheel1, tap::motor::DjiMotor* flywheel2);
 
-    ~FlywheelSubsystem() {}  // Intentionally left blank
+    ~FlywheelSubsystem() {}
 
-    /*
-     * Call this function once, outside of the main loop.
-     * This function will initalize all of the motors, timers, pidControllers, and any other used
-     * object. If you want to know what initializing actually does, ping Teaney in discord, or just
-     * Google it. It's pretty cool.
-     */
     void initialize();
 
-    /*
-     * reads the right joystick values and updates the internal values of where the gimbal needs to
-     * go
-     */
     void refresh() override;
 
     void setTargetVelocity(int targetMotorRPM);
-    // Shooting speed: FLYWHEEL_MOTOR_MAX_RPM scaled by the referee muzzle speed trim.
     void setShotVelocity();
     int getShotRpm() const;
-    // Expected muzzle speed of the next shot, m/s (initialShotVelocity until a shot is measured).
+    // m/s; initialShotVelocity until the referee reports a shot
     float getPredictedMuzzleSpeed() const { return muzzleTrim.predictedMps(); }
     const src::MuzzleSpeedTrim& getMuzzleTrim() const { return muzzleTrim; }
-    /*
-        * Call this function to set all Turret motors to 0 desired RPM, calculate the voltage level in which to achieve this quickly
-        * and packages this information for the motors TO BE SENT over CanBus
-        */
     void stopMotors();
 
     float getShootingVelocity();
 
-    private:  // Private Methods
+    private:
     };
-}  // namespace ThornBots
+}  // namespace subsystems

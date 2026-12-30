@@ -5,7 +5,6 @@
 namespace {
 src::MuzzleSpeedTrim makeTrim() { return src::MuzzleSpeedTrim{{23.0f, 0.70f, 1.05f, 0.3f, 11.5f, 36.8f}}; }
 
-// A plant whose muzzle speed is proportional to the RPM scale.
 void fire(src::MuzzleSpeedTrim& trim, float mpsAtBase, uint32_t& stamp, int shots) {
     for (int i = 0; i < shots; ++i) trim.observe(++stamp, mpsAtBase * trim.scale());
 }
@@ -18,7 +17,6 @@ TEST(MuzzleSpeedTrimTest, PredictsTargetUntilAShotIsSeen) {
     EXPECT_EQ(trim.shotsSeen(), 0u);
 }
 
-// The sentry measured 26 m/s at 6000 RPM on 2026-12-13.
 TEST(MuzzleSpeedTrimTest, FastLauncherTrimsDownToTarget) {
     auto trim = makeTrim();
     uint32_t stamp = 0;
@@ -29,7 +27,6 @@ TEST(MuzzleSpeedTrimTest, FastLauncherTrimsDownToTarget) {
     EXPECT_NEAR(26.0f * trim.scale(), 23.0f, 0.05f);
 }
 
-// Within the 5% it may add, a slow launcher settles at the target too.
 TEST(MuzzleSpeedTrimTest, SlowLauncherTrimsUpToTarget) {
     auto trim = makeTrim();
     uint32_t stamp = 0;
@@ -39,7 +36,6 @@ TEST(MuzzleSpeedTrimTest, SlowLauncherTrimsUpToTarget) {
     EXPECT_NEAR(22.2f * trim.scale(), 23.0f, 0.05f);
 }
 
-// Wear or heat moves the launcher mid-match, in either direction.
 TEST(MuzzleSpeedTrimTest, FollowsALauncherThatDrifts) {
     auto trim = makeTrim();
     uint32_t stamp = 0;
@@ -62,14 +58,13 @@ TEST(MuzzleSpeedTrimTest, IgnoresRepeatedStampsZeroStampAndImplausibleSpeeds) {
     EXPECT_FALSE(trim.observe(0, 26.0f));
     EXPECT_TRUE(trim.observe(5, 26.0f));
     const float scale = trim.scale();
-    EXPECT_FALSE(trim.observe(5, 40.0f));   // same launch message read again
-    EXPECT_FALSE(trim.observe(6, 0.0f));    // no launch speed
-    EXPECT_FALSE(trim.observe(7, 60.0f));   // corrupt
+    EXPECT_FALSE(trim.observe(5, 40.0f));
+    EXPECT_FALSE(trim.observe(6, 0.0f));
+    EXPECT_FALSE(trim.observe(7, 60.0f));
     EXPECT_FLOAT_EQ(trim.scale(), scale);
     EXPECT_EQ(trim.shotsSeen(), 1u);
 }
 
-// One noisy shot moves the estimate by alpha, not all the way.
 TEST(MuzzleSpeedTrimTest, SmoothsNoisyShots) {
     auto trim = makeTrim();
     uint32_t stamp = 0;

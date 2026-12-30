@@ -38,7 +38,6 @@ public:
     void requestSave() {
         if (!canDrive()) return;
         if (state == State::Ready) state = State::Done;
-        // Save incomplete is a send-only transition, immediately back to Mapping.
         ++queuedSaves;
     }
 
@@ -73,7 +72,7 @@ public:
         }
     }
 
-    // send(number) returns true only when the UART accepted the frame.
+    // send(number) must return true only when the UART accepted the frame.
     template<typename Send>
     void tick(uint32_t now, Send send) {
         nowMs = now;

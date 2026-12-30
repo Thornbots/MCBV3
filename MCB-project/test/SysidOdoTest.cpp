@@ -1,5 +1,5 @@
 // Copyright 2026 Thornbots. SPDX-License-Identifier: GPL-3.0-or-later
-// tools/test_hosted_cpp.sh builds this with -Dodo_sysid (MCBV3 #190).
+// Built with -Dodo_sysid by tools/test_hosted_cpp.sh.
 #include <gtest/gtest.h>
 #include <algorithm>
 #include "hosted/clock.hpp"
@@ -51,7 +51,7 @@ TEST_F(SysidOdoTest, ShakesTheOdometryMotorAndRecordsIt) {
     EXPECT_GT(highest, 0.95 * odo::ODO_DIST_RANGE);
     EXPECT_NEAR(sum / 10000, 0, 0.03 * odo::ODO_DIST_RANGE);
 
-    pods.stopMotors();  // OdometryStopCommand, the default
+    pods.stopMotors();
     odo.refresh();
     EXPECT_EQ(hardware.odoMotor.getOutputDesired(), 0);
 }

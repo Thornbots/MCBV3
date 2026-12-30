@@ -32,10 +32,9 @@ void SingleIndexerSubsystem::finishRefresh() {
     }
     
     if(drivers->remote.isConnected()) {
-        if(homingState>=HomingState::HOMED || !enableHoming) { //if homed or gave up (or not homing ever)
-            // allow unjam only if homed. Might be a bad idea.
+        if(homingState>=HomingState::HOMED || !enableHoming) {
             if(isManualUnjamming){
-                shouldIndexNearest = true; //when we stop unjamming, index nearest
+                shouldIndexNearest = true;
                 unit.velocityControl(UNJAM_BALL_PER_SECOND);
             } else if (isStopped || !refPoweringIndex()){
                 shouldIndexNearest = false;
@@ -43,14 +42,13 @@ void SingleIndexerSubsystem::finishRefresh() {
             } else {
                 if(!isStopped&&shouldIndexNearest){
                     unit.indexNearest();
-                    shouldIndexNearest = false; //index nearest only once
+                    shouldIndexNearest = false;
                 }
                 unit.positionControl();
             }
         }
-        // else: homeIndexer would have set velocity control
     } else {
-        motorIndexer->setDesiredOutput(0); //disable indexer when remote is off
+        motorIndexer->setDesiredOutput(0);
     }
     
     counter.update();
@@ -85,11 +83,9 @@ float SingleIndexerSubsystem::getTotalNumBallsShot(){
 }
 
 void SingleIndexerSubsystem::doHomingTransitions(){
-    // if was homed and went offline, need to home again
-    if(!(isIndexOnline() && refPoweringIndex()) && homingState>=HomingState::HOMED){ //homed or gave up homing and the motor is offline
+    if(!(isIndexOnline() && refPoweringIndex()) && homingState>=HomingState::HOMED){
         homingState = HomingState::NEED_TO_HOME;
     }
-    // if waiting to home, start it now if possible
     if(isIndexOnline() && refPoweringIndex() && homingState==HomingState::NEED_TO_HOME && drivers->recal.getIsImuReady() && drivers->remote.isConnected()){
         homingState=HomingState::HOMING;
         timeoutHome.restart(1000*HOMING_TIMEOUT);
@@ -99,9 +95,7 @@ void SingleIndexerSubsystem::doHomingTransitions(){
 
 void SingleIndexerSubsystem::homeIndexer() {
     temporaryVelocityControl = true;
-    // ballsPerSecond = HOMING_BALLS_PER_SECOND; 
     unit.velocityControl(HOMING_BALLS_PER_SECOND);
-    // needs to have a high torque for 100 consec cycles to be considered homed properly
     if (abs(motorIndexer->getTorque()) > 2000) {
         homingCounter++;
     } else {
@@ -119,7 +113,7 @@ void SingleIndexerSubsystem::homeIndexer() {
         unit.doGiveUpHomingOffset();
     }
     if(done){
-        homingCounter = 0; //reset for next time
+        homingCounter = 0;
         temporaryVelocityControl = false;
         unit.velocityControl(0);
     }

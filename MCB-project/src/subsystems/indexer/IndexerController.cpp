@@ -15,30 +15,18 @@ using namespace subsystems::indexer;
 IndexerController::IndexerController() {}
 
 
-// units: index (output shaft), radians
+// rad at the output shaft
 float IndexerController::calculate(float currentPosition, float currentVelocity, float targetPosition, float inputVelocity, float deltaT) {
 
-    // float positionError = std::fmod(targetPosition - currentPosition + PI, 2 * PI) - PI;  // wrap to [-PI, PI]
-    float positionError = targetPosition - currentPosition;  // wrap to [-PI, PI]
-
-    /*
-    while(positionError > PI) {
-        positionError -= 2 * PI;
-    }
-    while (positionError < -PI) {
-        positionError += 2 * PI;
-    } */
+    float positionError = targetPosition - currentPosition;
 
     float targetVelocity = decelProfile(positionError, currentVelocity, inputVelocity);
 
-    // experimental
-
-    // model based motion profile
     float frictionTorque = (- C *  currentVelocity + UK * signum(-currentVelocity));
     float backEMF = -KB*RATIO * currentVelocity;
     float maxVelocity = std::min(VELO_MAX, 
         pastTargetVelocity + 1 / J * (frictionTorque 
-            + std::min(std::max((backEMF + VOLT_MAX ) / RA, -CURRENT_MAX), CURRENT_MAX) //current from applied voltage, clamped to current max
+            + std::min(std::max((backEMF + VOLT_MAX ) / RA, -CURRENT_MAX), CURRENT_MAX)
          * KT * RATIO) * A_SCALE * deltaT);
     float minVelocity = std::max(-VELO_MAX, 
         pastTargetVelocity + 1 / J * (frictionTorque 
@@ -46,20 +34,17 @@ float IndexerController::calculate(float currentPosition, float currentVelocity,
          * KT * RATIO) * A_SCALE * deltaT);
     targetVelocity = std::clamp(targetVelocity, minVelocity, maxVelocity);
 
-    // velocity controller
     float velocityError = targetVelocity - currentVelocity;
     float targetAcceleration = (targetVelocity - pastTargetVelocity) / deltaT;
     pastTargetVelocity = targetVelocity;
 
-    // integral velocity controller
-    if (std::abs(pastOutput) < INT_THRESH || velocityError * buildup < 0)  // signs are opposite
-    {                                                                 // saturation detection
-         if (velocityError * buildup < 0) {                              // overshooting
-        buildup *= (1 - TAKEBACK);  // take back not quite half
+    if (std::abs(pastOutput) < INT_THRESH || velocityError * buildup < 0)
+    {
+         if (velocityError * buildup < 0) {
+        buildup *= (1 - TAKEBACK);
          }
-        buildup += velocityError * deltaT;  // integrate normally
+        buildup += velocityError * deltaT;
     }   
-    // calculation for setting target current aka velocity controller
     float targetCurrent = std::clamp(KVISC * targetVelocity + UK * signum(targetVelocity) + KA * targetAcceleration + KPV * velocityError + KIV * buildup, -CURRENT_MAX, CURRENT_MAX);
 
     pastOutput = RA * targetCurrent + KV * targetVelocity;
@@ -68,7 +53,7 @@ float IndexerController::calculate(float currentPosition, float currentVelocity,
 }
 
 float IndexerController::decelProfile(float poserror, float thetadot, float thetadotinput) {
-    float o = 0, o2 = 0;  // offsets
+    float o = 0, o2 = 0;
     float t2 = thetadotinput * thetadotinput;
     float v1 = 0, v2 = 0, v3 = 0, v4 = 0;
 
@@ -76,14 +61,14 @@ float IndexerController::decelProfile(float poserror, float thetadot, float thet
     o2 = (thetadotinput + THETA_DOT_BREAK) / KP + (t2 - THETA_DOT_BREAK * THETA_DOT_BREAK) / (2 * A_DECEL);
 
     if (t2 - 2 * A_DECEL * (-poserror - o) >= 0) {
-        v1 = std::sqrt(t2 - 2 * A_DECEL * (-poserror - o));   // Positive left
-        v2 = -std::sqrt(t2 - 2 * A_DECEL * (-poserror - o));  // Negative left
+        v1 = std::sqrt(t2 - 2 * A_DECEL * (-poserror - o));
+        v2 = -std::sqrt(t2 - 2 * A_DECEL * (-poserror - o));
     }
     if (t2 - 2 * A_DECEL * (poserror + o2) >= 0) {
-        v3 = std::sqrt(t2 - 2 * A_DECEL * (poserror + o2));   // Positive right
-        v4 = -std::sqrt(t2 - 2 * A_DECEL * (poserror + o2));  // Negative right
+        v3 = std::sqrt(t2 - 2 * A_DECEL * (poserror + o2));
+        v4 = -std::sqrt(t2 - 2 * A_DECEL * (poserror + o2));
     }
-    if (std::fabs(poserror) < THETA_DOT_BREAK / KP)  // std::fabs(thetadot - thetadotinput) < THETA_DOT_BREAK)
+    if (std::fabs(poserror) < THETA_DOT_BREAK / KP)
         return KP * poserror + thetadotinput;
 
     if (v3 != 0 && poserror > 0 && thetadot <= 0)

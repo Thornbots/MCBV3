@@ -9,7 +9,6 @@ public:
 
 RefWrapper(tap::Drivers* drivers) : drivers(drivers){}
 
-//returns true if we have the ref uart and we are in a match.
 bool inGame(){
     return drivers->refSerial.getRefSerialReceivingData() && getGameStage()==RefSerialData::Rx::GameStage::IN_GAME;
 }
@@ -75,8 +74,7 @@ uint16_t getBlueEngineerHp(){
     return drivers->refSerial.getRobotData().allRobotHp.blue.engineer2;
 }
 
-// Keeps the last team if the ref uart drops: the robot ID stays too, so a false
-// here would tell the Jetson that a blue robot is red.
+// Keeps the last team if the referee link drops: false would tell the Jetson blue is red.
 bool isBlue(){
     return drivers->refSerial.isBlueTeam(drivers->refSerial.getRobotData().robotId);
 }
@@ -105,8 +103,7 @@ bool isFullHp(){
     return getCurrentHp()==drivers->refSerial.getRobotData().maxHp;
 }
 
-// Stage and time exactly as the referee reports them. The Jetson starts its route on
-// IN_GAME, so never infer the start from a countdown at 0 s.
+// The Jetson starts its route on IN_GAME: never infer the start from a countdown at 0 s.
 RefSerialData::Rx::GameStage getGameStage(){
     return drivers->refSerial.getGameData().gameStage;
 }

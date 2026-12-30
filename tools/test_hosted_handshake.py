@@ -1,4 +1,3 @@
-"""Exercise the hosted pipe boundary without the ROS fixture."""
 import os
 from pathlib import Path
 import struct
@@ -51,7 +50,7 @@ class HostedHandshake(unittest.TestCase):
                 self.assertEqual(length, 1000)
                 for bus, active in enumerate(({1, 2, 3, 4, 5, 7}, {2, 3, 5, 6})):
                     base = 13 + 45 * bus
-                    self.assertEqual(blob[base + 44], 0)  # hosted ESR/failures unavailable
+                    self.assertEqual(blob[base + 44], 0)
                     for motor in range(1, 9):
                         count = struct.unpack_from('<I', blob, base + 8 + 4 * (motor - 1))[0]
                         self.assertEqual(count, cycles if motor in active else 0)
@@ -64,7 +63,6 @@ class HostedHandshake(unittest.TestCase):
             'MCB-project/build/sim/scons-release/MCB-project.elf')
         master, slave = os.openpty()
         try:
-            # One stopped tick, no referee bytes, no CAN motion, gravity +z.
             tick = bytearray(168)
             struct.pack_into('<I', tick, 0, 1)
             struct.pack_into('<f', tick, 164, 1.0)
@@ -117,7 +115,7 @@ class HostedHandshake(unittest.TestCase):
                             debug.append(bytes(wire[offset + 7:end - 2]))
                         offset = end
                     self.assertEqual(types.count(2), 27)
-                    self.assertEqual(types.count(3), 2)  # ticks cover 0..299 ms
+                    self.assertEqual(types.count(3), 2)
                     expected = bytes([0, 0xa5, 0xff, 0x25]) + bytes(range(4, 128))
                     if setting == '1':
                         self.assertGreater(len(debug), 10)

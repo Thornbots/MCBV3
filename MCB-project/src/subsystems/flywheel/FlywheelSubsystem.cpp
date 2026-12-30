@@ -8,9 +8,6 @@ namespace subsystems {
         motorFlywheel1(flywheel1),
         motorFlywheel2(flywheel2) {}
 
-        /**
-         * initializes the 2 flywheels
-         */
     void FlywheelSubsystem::initialize() {
         drivers->commandScheduler.registerSubsystem(this);
 
@@ -18,9 +15,6 @@ namespace subsystems {
         motorFlywheel2->initialize();
     }
     
-    /**
-     * sets the target motor RPM of the flywheels
-     */
     void FlywheelSubsystem::setTargetVelocity(int targetMotorRPM){
         if (startupCounter < 80 && drivers->remote.isConnected()) {
             startupCounter++;
@@ -37,9 +31,6 @@ namespace subsystems {
         if (!drivers->remote.isConnected()) startupCounter = 0;
     }
 
-    /**
-     * refreshes flywheel output
-     */
     void FlywheelSubsystem::refresh() {
         if (drivers->refSerial.getRefSerialReceivingData()) {
             const auto& turret = drivers->refSerial.getRobotData().turret;
@@ -49,9 +40,6 @@ namespace subsystems {
         motorFlywheel2->setDesiredOutput(flyWheel2Voltage);
     }
 
-    /**
-     * turn off
-     */
     void FlywheelSubsystem::stopMotors() {
         flyWheel1Voltage = 0;
         flyWheel2Voltage = 0;

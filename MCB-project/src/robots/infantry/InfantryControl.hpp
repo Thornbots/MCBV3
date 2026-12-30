@@ -28,11 +28,8 @@
 namespace robots {
 class InfantryControl : public ControlInterface {
 public:
-    // pass drivers back to root robotcontrol to store
     InfantryControl(src::Drivers* drivers) : drivers(drivers), hardware(InfantryHardware{drivers}) {}
-    // functions we are using
     void initialize() override {
-        // Initialize subsystems (registration is internal)
         gimbal.initialize();
         flywheel.initialize();
         indexer.initialize();
@@ -42,9 +39,8 @@ public:
         jetson.initialize();
         odo.initialize();
 
-        drivers->commandScheduler.addCommand(&closeServo);  // close servo so I stop getting carbon splinters
+        drivers->commandScheduler.addCommand(&closeServo);
 
-        // Run startup commands
         gimbal.setDefaultCommand(&stopGimbal);
         flywheel.setDefaultCommand(&shooterStop);
         drivetrain.setDefaultCommand(&stopDriveCommand);
@@ -55,30 +51,28 @@ public:
 
         stopFlywheelTrigger.onTrue(&shooterStop);
 
-        // Mouse and Keyboard mappings
         keyboardUnjamTrigger.whileTrue(&indexerUnjam)->onTrue(&openServo);
         mouseShootSingleTrigger.onTrue(&indexerSingle)->onTrue(&shooterStart)->onTrue(&closeServo);
         mouseShootFastTrigger.whileTrue(&indexer20Hz)->onTrue(&shooterStart)->onTrue(&closeServo);
         mouseAimTrigger.onTrue(&shooterStart)->onTrue(&closeServo);
 
-        keyboardUITrigger.onTrue(&draw)->onTrue(&drivetrainFollowKeyboard)->onTrue(&lookMouse);  // press g to start robot
-        drivers->commandScheduler.addCommand(&draw);                                             // tries to draw immediately, doesn't always work well
+        keyboardUITrigger.onTrue(&draw)->onTrue(&drivetrainFollowKeyboard)->onTrue(&lookMouse);
+        drivers->commandScheduler.addCommand(&draw);
 
-        // drive commands and also enable mouse looking
         keyboardPeekLeftTrigger.onTrue(&peekLeft);
         keyboardPeekRightTrigger.onTrue(&peekRight);
-        keyboardPeekNoneTrigger.onTrue(&beybladeKeyboard);  // makes it so that the driver can be sloppy when they swap peeking directions, they are allowed to press q and e at the same time
+        keyboardPeekNoneTrigger.onTrue(&beybladeKeyboard);
 
         keyboardStopBeybladeTrigger.onTrue(&drivetrainFollowKeyboard)->onTrue(&lookMouse);
         startBeybladeKey.onTrue(&beybladeKeyboard)->onTrue(&lookMouse);
 
-        controllerDrivePointForwardTrigger.onTrue(&drivetrainFollowJoystick);  // right switch up
-        controllerDriveNoSpinTrigger.onTrue(&noSpinDriveCommand);              // right switch mid
-        controllerDriveBeybladeTrigger.onTrue(&beybladeJoystick);              // right switch down
+        controllerDrivePointForwardTrigger.onTrue(&drivetrainFollowJoystick);
+        controllerDriveNoSpinTrigger.onTrue(&noSpinDriveCommand);
+        controllerDriveBeybladeTrigger.onTrue(&beybladeJoystick);
 
-        controllerAutoFireTrigger.onTrue(&autoFire);                      // left switch up
-        controllerLookJoystickTrigger.onTrue(&lookJoystick);              // left switch mid
-        controllerLookJoystickOffsetTrigger.onTrue(&lookJoystickOffset);  // left switch down
+        controllerAutoFireTrigger.onTrue(&autoFire);
+        controllerLookJoystickTrigger.onTrue(&lookJoystick);
+        controllerLookJoystickOffsetTrigger.onTrue(&lookJoystickOffset);
 
         isStopped = false;
     }
@@ -96,13 +90,12 @@ public:
             trigger->update();
         }
 
-        rescheduleMoveJoystick = drivetrain.isInControllerMode;  // drivetrainFollowJoystick
+        rescheduleMoveJoystick = drivetrain.isInControllerMode;
 
         rescheduleLookJoystick = drivers->commandScheduler.isCommandScheduled(&lookJoystick);
         rescheduleLookJoystickOffset = drivers->commandScheduler.isCommandScheduled(&lookJoystickOffset);
         rescheduleLookMouse = drivers->commandScheduler.isCommandScheduled(&lookMouse);
 
-        // if we don't have ref uart or we do and we aren't currently in game, we are able to stop flywheels by buttons
         if (!drivers->refWrapper.inGame()) {
             stopFlywheelTrigger.update();
         }
@@ -120,10 +113,7 @@ public:
         isStopped = false;
         gimbal.clearBuildup();
         gimbal.reZeroYaw();
-        // Need to find a better way to do this, like saving a reference
-        // to the currently running command, and rescheduling it here.
-        // But I don't know how to get the currently running command on a subsystem.
-        // Keyboard drive is the fallback; it must not replace the controller drive the driver was using.
+        // Keyboard drive is the fallback; it must not replace a controller drive that was in use.
         if (rescheduleMoveJoystick)
             drivers->commandScheduler.addCommand(&drivetrainFollowJoystick);
         else
@@ -141,24 +131,21 @@ public:
     src::Drivers* drivers;
     InfantryHardware hardware;
 
-    // Subsystems
     subsystems::UISubsystem ui{drivers};
     subsystems::GimbalSubsystem gimbal{drivers, &hardware.yawMotor, &hardware.pitchMotor};
     subsystems::FlywheelSubsystem flywheel{drivers, &hardware.flywheelMotor1, &hardware.flywheelMotor2};
-    subsystems::SingleIndexerSubsystem indexer{drivers, &hardware.indexMotor, false};  // standard doesn't home
+    subsystems::SingleIndexerSubsystem indexer{drivers, &hardware.indexMotor, false};  // no homing
     subsystems::DrivetrainSubsystem drivetrain{drivers, &hardware.driveMotor1, &hardware.driveMotor2, &hardware.driveMotor3, &hardware.driveMotor4};
     subsystems::ServoSubsystem servo{drivers, &hardware.servo};
     subsystems::JetsonSubsystem jetson{drivers, &gimbal, nullptr};
     subsystems::drivetrainOdometry odoUnit{&drivetrain, &gimbal};
     subsystems::OdometrySubsystem odo{drivers, &odoUnit, &gimbal};
 
-    // commands
     commands::InfantryDrawCommand draw{drivers, &ui, &gimbal, &flywheel, &indexer, &drivetrain, &servo, &odo};
     commands::AutoAimAndFireCommand autoFire{drivers, &gimbal, &indexer, &flywheel, &jetson, nullptr, nullptr, false};
 
     commands::JoystickMoveCommand lookJoystick{drivers, &gimbal};
     commands::JoystickMoveCommand lookJoystickOffset{drivers, &gimbal, true};
-    // commands::MouseMoveCommand lookMouse{drivers, &gimbal};
     commands::AutoAimAndFireCommand lookMouse{drivers, &gimbal, &indexer, &flywheel, &jetson, nullptr, nullptr, true};
     commands::GimbalStopCommand stopGimbal{drivers, &gimbal};
 
@@ -173,24 +160,19 @@ public:
     commands::IndexerStopCommand indexerStop{drivers, &indexer};
     commands::IndexerIdleCommand indexerIdle{drivers, &indexer};
 
-    // CHANGE NUMBERS LATER
     commands::DrivetrainDriveCommand peekRight{drivers, &drivetrain, &gimbal, commands::DriveMode::PEEK_RIGHT, commands::ControlMode::KEYBOARD};
     commands::DrivetrainDriveCommand peekLeft{drivers, &drivetrain, &gimbal, commands::DriveMode::PEEK_LEFT, commands::ControlMode::KEYBOARD};
-    commands::DrivetrainDriveCommand drivetrainFollowKeyboard{drivers, &drivetrain, &gimbal, commands::DriveMode::NO_SPIN, commands::ControlMode::KEYBOARD}; //temp standard and hero don't have yaw encoder
-    commands::DrivetrainDriveCommand drivetrainFollowJoystick{drivers, &drivetrain, &gimbal, commands::DriveMode::NO_SPIN, commands::ControlMode::CONTROLLER}; //temp standard and hero don't have yaw encoder
+    commands::DrivetrainDriveCommand drivetrainFollowKeyboard{drivers, &drivetrain, &gimbal, commands::DriveMode::NO_SPIN, commands::ControlMode::KEYBOARD};
+    commands::DrivetrainDriveCommand drivetrainFollowJoystick{drivers, &drivetrain, &gimbal, commands::DriveMode::NO_SPIN, commands::ControlMode::CONTROLLER};
     commands::DrivetrainDriveCommand beybladeJoystick{drivers, &drivetrain, &gimbal, commands::DriveMode::BEYBLADE, commands::ControlMode::CONTROLLER};
     commands::DrivetrainDriveCommand beybladeKeyboard{drivers, &drivetrain, &gimbal, commands::DriveMode::BEYBLADE, commands::ControlMode::KEYBOARD};
     commands::DrivetrainDriveCommand noSpinDriveCommand{drivers, &drivetrain, &gimbal, commands::DriveMode::NO_SPIN, commands::ControlMode::CONTROLLER};
 
     commands::DrivetrainStopCommand stopDriveCommand{drivers, &drivetrain};
 
-    // Servo
     commands::OpenServoCommand openServo{drivers, &servo};
     commands::CloseServoCommand closeServo{drivers, &servo};
 
-    // mappings
-
-    // shooting
     Trigger controllerShootTrigger{drivers, Remote::Channel::WHEEL, -0.5};
     Trigger controllerUnjamTrigger{drivers, Remote::Channel::WHEEL, 0.5};
     Trigger keyboardUnjamTrigger{drivers, Remote::Key::Z};
@@ -203,15 +185,12 @@ public:
     Trigger scrollUpTrigger{drivers, MouseScrollDirection::UP};
     Trigger scrollDownTrigger{drivers, MouseScrollDirection::DOWN};
 
-    // toggle UI
     Trigger keyboardUITrigger{drivers, Remote::Key::G};
 
-    // peeking
     Trigger keyboardPeekLeftTrigger{drivers, Remote::Key::Q};
     Trigger keyboardPeekRightTrigger{drivers, Remote::Key::E};
     Trigger keyboardPeekNoneTrigger = !(keyboardPeekLeftTrigger | keyboardPeekRightTrigger);
 
-    // controller driving
     Trigger controllerDrivePointForwardTrigger{drivers, Remote::Switch::RIGHT_SWITCH, Remote::SwitchState::UP};
     Trigger controllerDriveNoSpinTrigger{drivers, Remote::Switch::RIGHT_SWITCH, Remote::SwitchState::MID};
     Trigger controllerDriveBeybladeTrigger{drivers, Remote::Switch::RIGHT_SWITCH, Remote::SwitchState::DOWN};
@@ -220,14 +199,13 @@ public:
     Trigger controllerLookJoystickTrigger{drivers, Remote::Switch::LEFT_SWITCH, Remote::SwitchState::MID};
     Trigger controllerLookJoystickOffsetTrigger{drivers, Remote::Switch::LEFT_SWITCH, Remote::SwitchState::DOWN};
 
-    // keyboard driving
     Trigger keyboardStopBeybladeTrigger{drivers, Remote::Key::X};
-    Trigger keyboardBeybladeSpinPriorityTrigger{drivers, Remote::Key::C};  // most beyblade, checked in DrivetrainDriveCommand
-    Trigger keyboardBeybladeMovePriorityTrigger{drivers, Remote::Key::V};  // most translation, checked in DrivetrainDriveCommand
+    Trigger keyboardBeybladeSpinPriorityTrigger{drivers, Remote::Key::C};
+    Trigger keyboardBeybladeMovePriorityTrigger{drivers, Remote::Key::V};
     Trigger startBeybladeKey = keyboardBeybladeSpinPriorityTrigger | keyboardBeybladeMovePriorityTrigger | scrollUpTrigger | scrollDownTrigger;
 
     Trigger stopFlywheelTrigger =
-        controllerUnjamTrigger | keyboardUnjamTrigger;  // doesn't get added to the list of triggers, is special, during a match the only way to turn off flywheels is to turn off the remote
+        controllerUnjamTrigger | keyboardUnjamTrigger;  // not in triggers[]: during a match only turning the remote off stops the flywheels
 
     Trigger* triggers[24] = {
         &controllerLookJoystickTrigger,

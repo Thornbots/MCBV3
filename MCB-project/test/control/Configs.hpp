@@ -5,7 +5,7 @@
 #include <vector>
 #include "GimbalLoop.hpp"
 
-// Tunings the control sim compares, written out so a later gain change cannot move them.
+// Written out, so a later gain change cannot move them.
 namespace control_sim {
 inline LoopConfig tuned(float yawKp, float yawKpv, float pitchKp, float pitchKpv, bool chicken, float holdHz) {
     LoopConfig c;
@@ -17,10 +17,9 @@ inline LoopConfig tuned(float yawKp, float yawKpv, float pitchKp, float pitchKpv
     return c;
 }
 constexpr float kUnfiltered = 1e6f;
-// The firmware that shook on 2026-12-13, chicken mode off (#163) and on (a8d9290).
+// Shook on the robot.
 inline LoopConfig shaky2026() { return tuned(13, 2.8f, 80, 0, false, kUnfiltered); }
 inline LoopConfig shaky2026Chicken() { return tuned(13, 2.8f, 80, 0, true, kUnfiltered); }
-// Nightly on 2026-12-25 (#167, #175), and with its 3 Hz chicken mode turned on.
 inline LoopConfig nightly2026() { return tuned(13, 1.8f, 80, 0, false, kUnfiltered); }
 inline LoopConfig nightly2026Chicken() { return tuned(13, 1.8f, 80, 0, true, 3); }
 

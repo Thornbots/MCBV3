@@ -6,8 +6,6 @@
 
 using namespace subsystems;
 
-//press ctrl r to schedule a imu recalibration just before the match starts
-//press r to unschedule it
 class ImuRecalibrationIndicator : public GraphicsContainer {
 public:
     ImuRecalibrationIndicator(src::Drivers* drivers) : drivers(drivers) {
@@ -65,7 +63,6 @@ public:
             line2.hide();
         }
 
-        //when in a best of 3 (or best of 2) game, we allow third and fourth calibrations
         if(isInPrematch()){
             drivers->recal.allowAnotherRecalibration();
             line1.show();
@@ -79,10 +76,10 @@ public:
 private:
     src::Drivers* drivers;
 
-    static constexpr uint16_t X_POSITION = 40;  //pixels
-    static constexpr uint16_t Y_POSITION = 550; //pixels
-    static constexpr uint16_t LINE_HEIGHT = 20; //pixels
-    static constexpr uint16_t THICKNESS = 2;    //pixels
+    static constexpr uint16_t X_POSITION = 40;
+    static constexpr uint16_t Y_POSITION = 550;
+    static constexpr uint16_t LINE_HEIGHT = 20;
+    static constexpr uint16_t THICKNESS = 2;
 
     
     static constexpr UISubsystem::Color colorUnscheduled = UISubsystem::Color::CYAN;

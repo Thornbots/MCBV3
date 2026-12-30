@@ -11,8 +11,7 @@ enum class ArmCadJoint : std::uint8_t
     Cylindrical2Rotation,  // cylindrical_2_1
 };
 
-// CAD joint-frame radians from engineer_description at 351faca. Hardware needs
-// its own actuator mapping, homing, and calibrated limits before motion.
+// CAD joint-frame radians, not actuator limits: calibrate mapping, homing and stops before use.
 constexpr bool isWithinArmCadTravel(ArmCadJoint joint, float positionRad)
 {
     switch (joint)

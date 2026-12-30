@@ -11,9 +11,9 @@ public:
 enum class ImuRecalibrationState : uint8_t {
     BEFORE_FIRST_CALIBRATION = 0,  
     FIRST_CALIBRATING = 1,         
-    AFTER_FIRST_CALIBRATION = 2,   // recalibration is availiable
-    SECOND_CALIBRATION_REQUESTED = 3, //if cancelled go back to AFTER_FIRST_CALIBRATION
-    SECOND_CALIBRATION_WAITING_TO_START = 4, //when robot gets disabled and waiting for head to fall
+    AFTER_FIRST_CALIBRATION = 2,
+    SECOND_CALIBRATION_REQUESTED = 3,
+    SECOND_CALIBRATION_WAITING_TO_START = 4,
     SECOND_CALIBRATION_JUST_BEFORE_START = 5, 
     SECOND_CALIBRATING = 6,
     AFTER_SECOND_CALIBRATION = 7,
@@ -89,7 +89,7 @@ bool isAfterSecondCalibration() {
     return state==ImuRecalibrationState::AFTER_SECOND_CALIBRATION;
 }
 
-//when in a best of 3 (or best of 2) game, we allow third and fourth calibrations by going back to first calibration
+// A best-of-three match recalibrates before each game.
 void allowAnotherRecalibration() {
     if(state==ImuRecalibrationState::AFTER_SECOND_CALIBRATION)
         state = ImuRecalibrationState::AFTER_FIRST_CALIBRATION;
@@ -104,6 +104,6 @@ private:
 ImuRecalibrationState state = ImuRecalibrationState::BEFORE_FIRST_CALIBRATION;
 bool pendingScheduledRecalibration = false;
 
-}; //class ImuRecalibration
+};
 
 }  // namespace src

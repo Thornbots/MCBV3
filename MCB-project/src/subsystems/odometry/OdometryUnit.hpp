@@ -6,11 +6,8 @@ class OdometryUnit
         virtual void refresh() = 0;
 
         
-        // Both Odometry Type Methods
-        // gets the actual encoder value x. doesn't change after relocalize
         virtual float getRawX() = 0;
 
-        // gets the actual encoder value y. doesn't change after relocalize
         virtual float getRawY() = 0;
 
 
@@ -19,7 +16,6 @@ class OdometryUnit
 
 
 
-        // I2C Odometry Methods
         virtual void stopMotors() = 0; 
         virtual void updateMotor(float targetOdo, float odoAngleRelativeWorld, float odoVelRelativeWorld, float driveTrainAngularVelocity) = 0;
         
@@ -28,7 +24,6 @@ class OdometryUnit
 
 
         
-        // Drivetrain Odometry Methods
 
 
 

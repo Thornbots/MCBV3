@@ -15,7 +15,6 @@ using namespace tap::can;
 
 namespace robots
 {
-//class for standard robot. This has hardware and subsystems that are robot specific. This means we can have multiple StandardControl for different control schemes
 class HeroHardware
 {
 public:
@@ -30,10 +29,8 @@ public:
     tap::algorithms::CMSISMat<3, 3> rotation{{0,0,-1, 0,1,0, 1,0,0}};
     tap::algorithms::transforms::Transform imuTransform{translation, rotation};
 
-    //drivers
     src::Drivers* drivers;
 
-    //motors 
     src::TelemetryDjiMotor flywheelMotor1{drivers, MotorId::MOTOR8, CanBus::CAN_BUS2, false, "Flywheel1"};
     src::TelemetryDjiMotor flywheelMotor2{drivers, MotorId::MOTOR7, CanBus::CAN_BUS2, true, "Flywheel2"};
 
@@ -51,4 +48,4 @@ public:
 
 };
 
-}  // namespace ThornBots
+}  // namespace robots

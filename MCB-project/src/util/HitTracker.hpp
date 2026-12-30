@@ -8,7 +8,7 @@
 #include "util/HitEventState.hpp"
 #include "tap/communication/sensors/buzzer/buzzer.hpp"
 
-// true makes the robot beep when it gets hit, false means it silently endures it
+// true beeps on each hit
 #define FEELS_PAIN false
 
 using RefSerialData = tap::communication::serial::RefSerialData;

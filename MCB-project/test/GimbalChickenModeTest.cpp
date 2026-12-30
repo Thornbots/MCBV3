@@ -4,17 +4,15 @@
 #include "hosted/clock.hpp"
 #include "robots/RobotControl.hpp"
 
-// Base tilt on the sentry (README.md#base-tilt): aim pitch reports it, the pitch loop holds
-// the barrel against it while PITCH_HOLDS_WORLD is on, and setpoint paths share one frame.
 namespace {
-constexpr float kTilt = 0.05f;  // rad, barrel nose-down (+ in the gimbal's down-positive sense)
+constexpr float kTilt = 0.05f;  // rad, nose-down
 constexpr int kTiltMs = 50;
-// Aim offset from the current pitch, so the static-friction sign matches across cases.
+// From the current pitch, so static friction has the same sign in every case.
 constexpr float kStep = 0.02f;
-// The held tilt fades at tilt/tau = 0.025 rad/s; times KV and the 30 Hz lag, in output counts.
+// Output counts: the held tilt's fade times KV, plus the 30 Hz lag.
 constexpr int kDriftCounts = 150;
 
-// One firmware instance; hosted sensors and clock are global, so use one rig at a time.
+// Hosted sensors and clock are global: use one rig at a time.
 struct Rig {
     src::Drivers drivers;
     robots::SentryControl control{&drivers};
@@ -26,18 +24,17 @@ struct Rig {
     }
     ~Rig() { hosted::sensors = {}; }
 
-    // Pitches the yaw link nose-down by kTilt over kTiltMs (IMU +y, PITCH_UP_SIGN -1).
     void tiltBase(float tilt) {
         hosted::sensors.gyroY = tilt / (kTiltMs * 0.001f);
         for (int i = 0; i < kTiltMs; ++i) step();
         hosted::sensors.gyroY = 0;
-        step();  // settle the tilt rate to zero
+        step();
     }
     void step() {
         control.gimbal.refresh();
         ++hosted::timeMs;
     }
-    // A still base, with enough gyro noise that the reading is not taken for a dead gyro.
+    // Noise, or the gyro counts as dead.
     void settle() {
         hosted::sensors.gyroX = hosted::sensors.gyroX > 0 ? -1e-3f : 1e-3f;
         step();
@@ -49,7 +46,6 @@ struct Rig {
     }
 };
 
-// Pitch output for a kStep move on a level base, where world and joint pitch agree.
 int16_t levelStepOutput() {
     Rig level;
     level.control.gimbal.setAnglesWithRates(0, level.control.gimbal.getAimPitch() + kStep, 0, 0);
@@ -65,9 +61,6 @@ TEST(GimbalChickenModeTest, AimPitchIncludesBaseTilt) {
     EXPECT_NEAR(control.gimbal.getAimPitch() - level, kTilt, 0.003f);
 }
 
-// Holding a world pitch on a tilted base needs the joint to move by the tilt, so asking for
-// the current world pitch plus kStep takes the same effort tilted or not. With chicken
-// mode off the joint is held instead, and the same is true of the encoder pitch.
 TEST(GimbalChickenModeTest, PitchLoopHoldsTheFrameItsSwitchSelects) {
     const int16_t levelOutput = levelStepOutput();
     Rig r;
@@ -82,7 +75,6 @@ TEST(GimbalChickenModeTest, PitchLoopHoldsTheFrameItsSwitchSelects) {
     EXPECT_GT(std::abs(r.pitchOutput() - levelOutput), 1000);
 }
 
-// A nose-down tilt rate drives the joint nose-up only while chicken mode is on.
 TEST(GimbalChickenModeTest, TiltRateFeedsForwardOnlyInChickenMode) {
     Rig r;
     hosted::sensors.gyroY = kTilt / (kTiltMs * 0.001f);
@@ -96,8 +88,6 @@ TEST(GimbalChickenModeTest, TiltRateFeedsForwardOnlyInChickenMode) {
     else EXPECT_NEAR(moving, levelStepOutput(), kDriftCounts);
 }
 
-// The patrol/joystick path and the planner path keep prevTargetPitch in world pitch,
-// so the stick, mouse and hosted setpoint never mix it with the encoder frame.
 TEST(GimbalChickenModeTest, SetpointPathsShareWorldPrevTargetPitch) {
     Rig r;
     r.tiltBase(kTilt);

@@ -6,8 +6,7 @@
 
 namespace communication {
 
-// Rate-limits I2C bus reinitialization so a persistently shorted or pulled-low
-// bus cannot trigger 9-clock GPIO recovery on every main-loop iteration.
+// Without a cooldown, a bus held low would run the 9-clock recovery on every main-loop pass.
 template <class I2cMaster, uint32_t CooldownMs = 20>
 class I2cRecoveryGate {
 public:

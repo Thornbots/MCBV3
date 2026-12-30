@@ -10,10 +10,6 @@
 #include "IndexerController.hpp"
 
 
-// not too smart
-// doesn't know if it is homing
-// just gets told to do position control or velocity control to move a single motor
-// can also be told to do auto unjam using IndexerSubsystemConstants
 namespace subsystems{
 
 class IndexerUnit
@@ -29,17 +25,14 @@ public:
         index->initialize();
     }
 
-    // uses stored target position to do position control
     void positionControl(){
         index->setDesiredOutput(getIndexerVoltage(index->getEncoder()->getPosition().getUnwrappedValue()/GEAR_RATIO, getCurrentOutputVelo(), targetIndexerPosition, 0, DT));
     }
 
-    // uses given balls per second and rev per ball to do velo control
     void velocityControl(float ballsPerSecond){
-        index->setDesiredOutput(getIndexerVoltage(0, getCurrentOutputVelo(), 0, ballsPerSecond/shaftRevPerBall, DT)); //by giving it 0 target position and velo we effectively have a velo controller
+        index->setDesiredOutput(getIndexerVoltage(0, getCurrentOutputVelo(), 0, ballsPerSecond/shaftRevPerBall, DT));
     }
     
-    // uses a plain pid controller instead of a more fancy one
     void oldVelocityControl(float ballsPerSecond) {
         indexPIDController.runControllerDerivateError(ballsPerSecond * 60.0f * motorRevPerBall - (index->getEncoder()->getVelocity() * 30.0f / PI), 1);
 
@@ -64,14 +57,13 @@ public:
         targetIndexerPosition = index->getEncoder()->getPosition().getUnwrappedValue()/GEAR_RATIO;
     }
     
-    // goes only forwards, so don't call repeatedly
+    // Only moves forward: calling it every tick would keep indexing.
     void indexNearest() {        
-        float currentPos = index->getEncoder()->getPosition().getUnwrappedValue()/GEAR_RATIO;  //radians
-        //index to the nearest next shot. This ensures we always have a shot ready to shoot
-        targetIndexerPosition = (std::ceil((currentPos - getPositionIncrement()*INITIAL_INDEX_OFFSET) //find number of shots we are at
+        float currentPos = index->getEncoder()->getPosition().getUnwrappedValue()/GEAR_RATIO;
+        targetIndexerPosition = (std::ceil((currentPos - getPositionIncrement()*INITIAL_INDEX_OFFSET)
         /getPositionIncrement())
-        + INITIAL_INDEX_OFFSET) //add the offset back
-        * getPositionIncrement(); //convert to radians
+        + INITIAL_INDEX_OFFSET)
+        * getPositionIncrement();
     }
 
     tap::motor::DjiMotor* index;
@@ -79,10 +71,9 @@ public:
 private:
     src::Drivers* drivers;
     
-    // revolutions of OUTPUT SHAFT per ball. Different than the ones per robot in IndexerSubsystemConstants, because those are motor shaft (before the gear box)
+    // of the output shaft
     float shaftRevPerBall;
 
-    // same as the one in IndexerSubsystemConstants
     float motorRevPerBall;
     
     tap::algorithms::SmoothPid indexPIDController{PID_CONF_INDEX};
@@ -107,7 +98,7 @@ private:
     }
     
     
-    // position and velo in radians of the output (where spindex is attached) shaft
+    // rad and rad/s at the output shaft
     int getIndexerVoltage(float currentPosition, float currentVelocity, float targetPosition, float inputVelocity, float deltaT) {
         return 1000 * indexerController.calculate(currentPosition, currentVelocity, targetPosition, inputVelocity, deltaT); 
     }

@@ -4,15 +4,11 @@
 #include <cmath>
 
 struct BaseTiltTuning {
-    float tauS;     // a held tilt, gyro bias and drift fade into the encoder frame over this
-    float holdHz;   // low-pass on the tilt chicken mode holds against
-    float holdMax;  // rad, the most it corrects
+    float tauS;
+    float holdHz;
+    float holdMax;  // rad
 };
 
-// Barrel tilt from a yaw-link gyro: world up is propagated in IMU axes (u' = -w x u),
-// leaks back to vertical, and is projected on the zero-pitch barrel direction. Turning
-// the head must not look like tilt, so it learns how far the gyro sits off the yaw axis.
-// Frozen or non-finite readings count as no motion: the tilt fades out. README.md#base-tilt.
 class BaseTilt {
 public:
     BaseTilt(const float (&forward)[3], float pitchUpSign, const BaseTiltTuning& tuning)
@@ -36,11 +32,11 @@ public:
         holdAngle += holdRate * dt;
     }
 
-    float angle = 0;      // pitch-encoder sense, rad
+    float angle = 0;      // rad, positive as the pitch encoder
     float rate = 0;       // rad/s
-    float holdAngle = 0;  // angle, limited and low-passed for the pitch loop
-    float holdRate = 0;   // its rate, for feed-forward
-    bool live = false;    // the last reading was finite and still changing
+    float holdAngle = 0;
+    float holdRate = 0;
+    bool live = false;
 
 private:
     // A working gyro's noise changes some axis every few ms.
@@ -51,8 +47,7 @@ private:
         last[0] = gx; last[1] = gy; last[2] = gz;
         return live = finite && frozenS < kFrozenS;
     }
-    // Least squares of the tilt axes on the yaw rate, weighted towards recent fast turns.
-    // Real rocking is not proportional to yaw rate, so it averages out.
+    // Real rocking is not proportional to yaw rate, so it averages out of this fit.
     void removeYawLeak(float& gx, float& gy, float gz, float dt) {
         const float turn = gz * gz * dt, keep = 1 - std::min(1.0f, turn / kMemory);
         turned = turned * keep + turn;
@@ -63,9 +58,9 @@ private:
     }
 
     static constexpr float kFrozenS = 0.05f;
-    // rad^2/s; a brisk 90 deg turn adds about 10.
+    // rad^2/s; a brisk 90 degree turn adds about 10.
     static constexpr float kMemory = 200, kPrior = 1;
-    static constexpr float kLeakMax = 0.2f;  // rad, about 11 deg of misalignment
+    static constexpr float kLeakMax = 0.2f;  // rad
     float f[3];
     float sign;
     BaseTiltTuning t;

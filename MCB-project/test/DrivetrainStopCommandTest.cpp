@@ -72,7 +72,6 @@ TEST_F(ParkedChassisTest, ControllerAbsentClearsExistingCurrentDespiteInGamePowe
     expectZeroOutput();
 }
 
-// Main's hold: no pod-position latch, even when connected and powered in game.
 TEST_F(ParkedChassisTest, ConnectedInGameStopDoesNotLatchDisplacedPosition) {
     seedCurrentWhileConnected();
     command.execute();

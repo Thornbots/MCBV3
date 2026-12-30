@@ -38,19 +38,18 @@ public:
 
 
     
-    static constexpr float PLACEHOLDER_ANGLE = 123;  // a special value for telling jetson that you weren't hit
+    static constexpr float PLACEHOLDER_ANGLE = 123;
 
 private:
     src::Drivers* drivers;
     OdometrySubsystem* odometry;
 
 
-    static constexpr uint16_t X_POSITION = 40;  //pixels
-    static constexpr uint16_t Y_POSITION = 550; //pixels
-    static constexpr uint16_t LINE_HEIGHT = 20; //pixels
-    static constexpr uint16_t THICKNESS = 2;    //pixels
+    static constexpr uint16_t X_POSITION = 40;
+    static constexpr uint16_t Y_POSITION = 550;
+    static constexpr uint16_t LINE_HEIGHT = 20;
+    static constexpr uint16_t THICKNESS = 2;
 
-    // RefSerialData::Tx::GraphicColor color, const char* newString, uint16_t x, uint16_t y, uint16_t height, uint16_t thickness)
     StringGraphic labels{UISubsystem::Color::CYAN, "l1", X_POSITION, Y_POSITION + 3*LINE_HEIGHT + LINE_HEIGHT/2, LINE_HEIGHT, THICKNESS};
     FloatGraphic*  values[4];
 

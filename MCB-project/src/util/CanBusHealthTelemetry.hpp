@@ -22,7 +22,6 @@ void reportCanBusHealth(Drivers& drivers, Jetson& jetson) {
     valid = true;
 #endif
     const auto payload = drivers.canHealth.finish(now, esr, valid);
-    // Drop this complete window if another DEBUG producer owns the slot; never retry.
     jetson.sendDebug(payload.data(), payload.size());
 }
 } // namespace src

@@ -1,4 +1,3 @@
-"""Verify the hardware source graph and preprocessor exclude the hosted hook."""
 import os
 from pathlib import Path
 import runpy

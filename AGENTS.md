@@ -1,13 +1,10 @@
 # MCBV3
 
-Follow [workspace rules](../../AGENTS.md) and [CI](../../docs/CI.md).
-This is a standard workspace submodule. Read [build/test guidance](README.md#continuous-integration)
-and [GCC compatibility](README.md#gcc-compatibility) before firmware changes.
+Firmware for a robot that moves and shoots. Read [Constraints](README.md#constraints) before changing
+code, and run the [tests](README.md#continuous-integration) after.
 
-- Hosted builds use fake hardware, GCC 14; board builds use ARM GCC 13.
-- Warnings are errors: fix sources, not flags; preserve generated-vendor patches.
-- Keep `engineer` out of CI until homing offset and power-limiter torque scaling
-  are calibrated. Always select the intended robot explicitly.
-- Hosted motor feedback and board-execution limits: [README](README.md#gcc-compatibility).
-  [Board-stage verification](../../sim/docs/mcb-auto-drive-2026-10-12.md);
-  model limits belong to [sim's Type C backend](../../sim/README.md#type-c-board-execution-with-renode).
+- Always pass `robot=`: the default, `engineer`, is not calibrated. Keep it out of CI until it is.
+- Warnings are errors: fix the source, not the flags.
+- Never edit Taproot or modm copies without keeping their
+  [local fixes](README.md#constraints).
+- Hosted tests use fake hardware. They prove nothing about board timing, boot or calibration.

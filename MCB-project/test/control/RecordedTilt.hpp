@@ -4,8 +4,7 @@
 #include <cmath>
 
 namespace control_sim {
-// The firmware's BaseTilt until 2026-12-26, which the recordings in RobotData.hpp ran
-// (with no low-pass before #175). Only for replaying them: it mistakes head turns for tilt.
+// Only for replaying the recordings in RobotData.hpp: it mistakes head turns for tilt.
 class RecordedTilt {
 public:
     RecordedTilt(const float (&forward)[3], float pitchUpSign, float tauS, float holdCutoffHz)
@@ -35,8 +34,8 @@ public:
 
     float angle = 0;  // pitch-encoder sense, rad
     float rate = 0;   // rad/s
-    float holdAngle = 0;  // angle, low-passed at holdCutoffHz
-    float holdRate = 0;   // its rate, so feed-forward is band-limited too
+    float holdAngle = 0;
+    float holdRate = 0;
 
 private:
     float f[3];

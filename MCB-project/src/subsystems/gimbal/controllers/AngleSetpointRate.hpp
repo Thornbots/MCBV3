@@ -3,8 +3,7 @@
 #include <cmath>
 
 namespace subsystems {
-// Absolute CV points arrive more slowly than the control loop. Estimate their
-// continuous angular rate without a one-tick derivative kick or a wrap spike.
+// CV points arrive slower than the control loop, so a one-tick derivative would kick.
 class AngleSetpointRate {
 public:
     float update(float angle, float dt) {

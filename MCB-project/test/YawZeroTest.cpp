@@ -1,6 +1,5 @@
 // Copyright 2026 Thornbots. SPDX-License-Identifier: GPL-3.0-or-later
-// Hero and standard have no absolute yaw sensor (MCBV3 #189). tools/test_hosted_cpp.sh
-// builds this once per robot; the sentry re-reads its encoder instead.
+// Built once per robot by tools/test_hosted_cpp.sh; the sentry has an absolute yaw encoder.
 #include <gtest/gtest.h>
 #ifndef SENTRY
 #include <sys/socket.h>
@@ -20,7 +19,7 @@ protected:
     src::Drivers drivers;
     RobotControl control{&drivers};
     bool remoteOn = false, motorOn = true;
-    float head = 0;  // the head's true angle from straight ahead; the chassis stays still
+    float head = 0;  // rad from straight ahead
     std::vector<int16_t> yawOutput;
     int sockets[2] = {-1, -1};
 
@@ -39,7 +38,7 @@ protected:
         hosted::sensors = {};
     }
 
-    // Right switch middle (controller drive, no spin), left switch middle (stick look).
+    // Right switch middle (controller drive), left switch middle (stick look).
     void sendRemote(float forward, float turn) {
         const uint64_t channels[4] = {1024 + static_cast<uint64_t>(660 * turn), 1024, 1024, 1024 + static_cast<uint64_t>(660 * forward)};
         uint64_t bits = 0;
@@ -106,7 +105,6 @@ TEST_F(YawZeroTest, RemoteDropoutKeepsTheHeadAngle) {
     remoteDropout();
     EXPECT_NEAR(yaw(), 90 * DEG, 2e-3f);
 
-    // The motor still reports while the remote is off, so a hand-turned head is followed too.
     remoteOn = false;
     run(300);
     turnHeadTo(-40 * DEG);
@@ -126,8 +124,7 @@ TEST_F(YawZeroTest, YawMotorDropoutKeepsTheHeadAngle) {
     run(30);
     EXPECT_NEAR(yaw(), head, 2e-3f);
 
-    // The known limit: turned further than half a rotor turn while the motor was silent, the
-    // angle is off by whole rotor turns, never by the head's full angle.
+    // Known limit: turned over half a rotor turn unpowered, it is off by whole rotor turns.
     motorOn = false;
     run(300);
     head += 0.9f * ROTOR_TURN;
@@ -149,7 +146,6 @@ TEST_F(YawZeroTest, DriveDirectionSurvivesADropout) {
     EXPECT_NEAR(after.getY(), before.getY(), 0.02f);
 }
 
-// Before the first drive the head may be straightened by hand; that is still where zero is.
 TEST_F(YawZeroTest, ZeroIsWhereTheHeadPointsWhenFirstReady) {
     head = 60 * DEG;
     run(50);
@@ -169,7 +165,6 @@ TEST_F(YawZeroTest, ZeroIsWhereTheHeadPointsWhenTheMotorPowersUpLast) {
     EXPECT_NEAR(yaw(), 0, 1e-3f);
 }
 
-// The head is held on the IMU, so neither zeroing nor keeping the encoder may move it.
 TEST_F(YawZeroTest, HeadIsNeverDrivenByPowerOnOrReconnect) {
     std::vector<int16_t> stickOutput[2];
     for (int turned = 0; turned < 2; ++turned) {
@@ -177,7 +172,7 @@ TEST_F(YawZeroTest, HeadIsNeverDrivenByPowerOnOrReconnect) {
         yawOutput.clear();
         run(50);
         remoteOn = true;
-        run(100);  // the first pass is power-on
+        run(100);
         remoteOn = false;
         run(300);
         if (turned) turnHeadTo(90 * DEG);
@@ -189,8 +184,7 @@ TEST_F(YawZeroTest, HeadIsNeverDrivenByPowerOnOrReconnect) {
         run(100);
         for (size_t i = 0; i < yawOutput.size(); ++i) ASSERT_EQ(yawOutput[i], 0) << "ms " << i;
 
-        // Stick yaw gives the same motor command whatever the encoder reads. Start both
-        // passes at the same point between remote packets.
+        // Start both passes at the same point between remote packets.
         while (hosted::timeMs % 10 != 0) run(1);
         yawOutput.clear();
         run(100, 0, 0.5f);

@@ -17,7 +17,7 @@ class SingleIndexerSubsystem : public IndexerSubsystem
 
 
 
-public:  // Public Methods
+public:
 
     SingleIndexerSubsystem(src::Drivers* drivers, tap::motor::DjiMotor* index, bool enableHoming);
 
@@ -29,14 +29,6 @@ public:  // Public Methods
 
     virtual void finishStopIndex();
 
-    // be careful of looping here. 
-    // void unjam() {unjam(false);};
-    // virtual void unjam(bool isAuto);
-
-    // virtual float getNumBallsShot();
-    // virtual float getTotalNumBallsShot();
-    // virtual void resetBallsCounter();
-
     virtual bool tryShootOnce();
     virtual void forceShootOnce();
 
@@ -45,19 +37,17 @@ public:  // Public Methods
     virtual float getTotalNumBallsShot();
 
 
-    void indexNearest(); //indexes to nearest shot position after finishing a position move
+    void indexNearest();
 
 protected:
 
-    virtual void doHomingTransitions(); //used to transition into the homing state when needed
-    virtual void homeIndexer(); //called when in the homing state
+    virtual void doHomingTransitions();
+    virtual void homeIndexer();
 
-
-// bool doAutoUnjam(float inputBallsPerSecond);
 
 
 private:
-    ShotCounter counter; //was public
+    ShotCounter counter;
 
     IndexerUnit unit;
 
@@ -67,22 +57,20 @@ private:
 
     tap::arch::MilliTimeout timeoutHome;
     enum class HomingState : uint8_t {
-        NEED_TO_HOME = 1,    // waiting until motor turns on (or imu to be done) to start homing
-        HOMING = 2,          // the timer is going, the motor is spinning
-        HOMED = 3,           // homed sucessfully, by motor being stalled
-        GAVE_UP_HOMING = 4   // timer ran out, we are out of physical shots (probably)
+        NEED_TO_HOME = 1,
+        HOMING = 2,
+        HOMED = 3,
+        GAVE_UP_HOMING = 4   // timed out: probably out of projectiles
     };
 
     int homingCounter = 0;
 
-    // hero doesn't want position control
     bool doPositionControl;
 
-    // for something like unjamming on standard
     bool temporaryVelocityControl = false;
 
     HomingState homingState;
-    bool enableHoming; //overrides homingState
+    bool enableHoming;
 
 };
 } //namespace subsystems

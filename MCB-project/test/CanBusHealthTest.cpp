@@ -51,7 +51,7 @@ TEST(CanBusHealthTest, WindowsResetEvenWhenDroppedAndClockWraps) {
     health.feedback(0, 0x207);
     EXPECT_FALSE(health.due(499));
     EXPECT_TRUE(health.due(500));
-    health.finish(500, {}, false); // Sender may discard the result.
+    health.finish(500, {}, false);
     const auto next = health.finish(1750, {}, false);
     EXPECT_EQ(read32(next, 1), 1U);
     EXPECT_EQ(read32(next, 5), 1250U);

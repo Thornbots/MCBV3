@@ -7,8 +7,6 @@
 
 using namespace subsystems;
 
-//when trying to buy projectiles as soon as the match starts, you can't see the original countdown
-//this is drawn to the side so you can still know the countdown
 class Countdown : public GraphicsContainer {
 public:
     Countdown(src::Drivers* drivers) : drivers(drivers) {
@@ -37,9 +35,9 @@ public:
 private:
     src::Drivers* drivers;
 
-    static constexpr uint16_t X_POSITION = 1680; //pixels, all numbers at the same y level on screen
-    static constexpr uint16_t Y_POSITION = 610; //pixels, all numbers at the same y level on screen
-    static constexpr uint16_t LINE_HEIGHT = 200; //pixels, this is a large number
+    static constexpr uint16_t X_POSITION = 1680;
+    static constexpr uint16_t Y_POSITION = 610;
+    static constexpr uint16_t LINE_HEIGHT = 200;
 
     IntegerGraphic number{};
 };

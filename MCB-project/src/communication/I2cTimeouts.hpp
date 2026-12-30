@@ -5,13 +5,10 @@
 
 namespace communication {
 
-// Healthy sentry Pico reads complete about 260 ms apart, 280 ms at worst
-// (2026-10-26). A shorter deadline aborts every read; see the README's
-// "Aim and navigation odometry" section.
+// A healthy sentry Pico read takes up to 280 ms; a shorter deadline aborts every read.
 inline constexpr uint32_t PICO_READ_TIMEOUT_MS = 400;
 
-// The sentry encoder queues behind the Pico on I2C2, and its timeout resets the
-// whole bus, so it must wait as long. Other robots poll only the encoder.
+// The encoder shares I2C2 with the Pico and its timeout resets the bus, so it must wait as long.
 #if defined(SENTRY)
 inline constexpr uint32_t ENCODER_READ_TIMEOUT_MS = PICO_READ_TIMEOUT_MS;
 #else
