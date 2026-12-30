@@ -13,6 +13,9 @@
 #include "subsystems/odometry/OdometrySubsystem.hpp"
 #include "subsystems/odometry/OdometrySubsystemConstants.hpp"
 #include "subsystems/jetson/JetsonSubsystem.hpp"
+#include "subsystems/jetson/JetsonSubsystemConstants.hpp"
+#include "subsystems/jetson/AimPlannerConstants.hpp"
+#include "subsystems/ui/Projections.hpp"
 
 namespace {
 class Drivers : public tap::Drivers {
@@ -193,3 +196,11 @@ TEST(UARTCommunicationTest, TargetStateAgeAddsTheWholeFrameAirtime) {
     EXPECT_FLOAT_EQ(TARGET_STATE_AIRTIME_S, 7726e-6f);
 }
 
+// The sentry shoots at its trim target, initialShotVelocity, through Projections::ballisticModel.
+// The planner and Ballistics defaults, which sim checks its scorer against, must match it.
+TEST(SentryAimTest, DefaultsMatchTheShotSpeedAndBias) {
+    const aim::BallisticModel shot = Projections::ballisticModel(initialShotVelocity);
+    EXPECT_FLOAT_EQ(aim::AimTuning{}.v_muzzle_mps, initialShotVelocity);
+    EXPECT_FLOAT_EQ(aim::BallisticModel{}.speed, shot.speed);
+    EXPECT_FLOAT_EQ(aim::BallisticModel{}.bias, shot.bias);
+}

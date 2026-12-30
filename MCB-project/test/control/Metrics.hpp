@@ -165,14 +165,14 @@ inline Spin sawtoothSpin(const PlantParams& p, const LoopConfig& c) {
     out.yawShake = bandRms(slice(t.yaw, 4000, 8000), 5, 15);
     return out;
 }
-// Ten shots at 10 Hz: 3.2 g at 22 m/s, 5 ms in the barrel, on a 35 mm pitch lever
+// Ten shots at 10 Hz: 3.2 g at 23 m/s, 5 ms in the barrel, on a 35 mm pitch lever
 // (CAD centre-of-mass height) and a 10 mm yaw lever (assumed; the axis is centred).
 struct Recoil { double pitch = 0, yaw = 0; };
 inline Recoil recoil(const PlantParams& p, const LoopConfig& c) {
     const Trace t = run(p, c, 5, [](double s) {
         Drive d;
         if (s > 4 && std::fmod(s, 0.1) < 0.005) {
-            const double force = 0.0032 * 22 / 0.005;
+            const double force = 0.0032 * 23 / 0.005;
             d.recoil = -force * 0.035;
             d.yawRecoil = force * 0.010;
         }
