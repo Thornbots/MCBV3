@@ -242,7 +242,7 @@ TEST_F(SentryYawTest, HandTurnAsPowerReturnsIsCountedOnce) {
 
 TEST_F(SentryYawTest, MotorPoweredAfterTheRemoteReadsTheSensor) {
     motorOn = false;
-    head = 50 * DEG;
+    head = 54 * DEG;
     remoteOn = true;
     run(200);
     motorOn = true;
