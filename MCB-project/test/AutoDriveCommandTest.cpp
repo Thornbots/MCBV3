@@ -167,15 +167,14 @@ TEST_F(AutoDriveCommandTest, TravelHoldsAQuarterTurnAndSpinsOnlyAtTheGoal) {
     AutoDriveCommand command(&drivers, &drive, &gimbal, &jetson, &odo);
     command.initialize();
     odo.relocalizeTo(-5.25f, -0.635f);
-    goal(-2.40f, -0.635f);  // the Starting Zone doorway leg
+    goal(-2.40f, -0.635f);
     command.execute();
     EXPECT_GT(drive.getHostedTargetVelocity().magnitude(), 0);
     EXPECT_LT(std::abs(spin()), 1.0f) << "squared up through the doorway, not spinning";
-    // Within SPIN_START_RADIUS: spin; between the radii: keep spinning (hysteresis).
     for (const auto& [offset, spinning] : {std::pair{0.01f, true}, std::pair{0.25f, true},
             std::pair{0.40f, false}, std::pair{0.25f, false}, std::pair{0.01f, true}}) {
         odo.relocalizeTo(-2.40f - offset, -0.635f);
-        goal(-2.40f, -0.635f);  // The publisher repeats the same goal at 10 Hz.
+        goal(-2.40f, -0.635f);
         command.execute();
         if (spinning) {
             EXPECT_GT(spin(), 1.0f) << offset;
@@ -253,7 +252,7 @@ TEST_F(AutoDriveCommandTest, SpinWaitsForPrecisionArrivalAndBraking) {
     EXPECT_FLOAT_EQ(translation(), 0);
     EXPECT_GT(spin(), 1.0f);
 
-    goal(-5.25f, -0.80f);  // A new goal inside the spin stop radius still exits spin.
+    goal(-5.25f, -0.80f);
     command.execute();
     EXPECT_GT(translation(), 0);
     EXPECT_NEAR(spin(), 0, 1e-3f);
@@ -375,7 +374,7 @@ TEST_F(AutoDriveCommandTest, SawtoothRampsDuringCountdownAndRestartsAtTheGoal) {
     command.execute();
     EXPECT_FLOAT_EQ(spin(), 4.0f);
     EXPECT_FLOAT_EQ(translation(), 0);
-    hosted::timeMs = 0;  // 500 ms after spin started, across the boot clock rollover.
+    hosted::timeMs = 0;  // across the clock rollover
     command.execute();
     EXPECT_FLOAT_EQ(spin(), 8.0f);
 }
@@ -407,8 +406,7 @@ TEST_F(AutoDriveCommandTest, ManualSawtoothPreservesDirectionAndRestartsAfterYaw
     EXPECT_FLOAT_EQ(spin(), -3.0f);
 }
 
-// Goals at 10 Hz until `silentFrom`, then none until `resumeAt`; one execute per ms.
-// Returns the commanded chassis velocity of every tick.
+// 10 Hz goals until silentFrom, then none until resumeAt. Returns each tick's commanded velocity.
 std::vector<Pose2d> AutoDriveCommandTest::driveWithGoalGap(
     AutoDriveCommand& command, uint32_t silentFrom, uint32_t resumeAt, uint32_t end) {
     odo.relocalizeTo(-5.25f, -0.635f);
@@ -424,7 +422,6 @@ std::vector<Pose2d> AutoDriveCommandTest::driveWithGoalGap(
     return commanded;
 }
 
-// Issue #188: with the timeout off (the default), a dead route node leaves the sentry driving.
 TEST_F(AutoDriveCommandTest, DefaultKeepsDrivingToTheLastGoalAfterGoalsStop) {
     ASSERT_EQ(AutoDriveCommand::NAV_GOAL_TIMEOUT_MS, 0U);
     subsystems::JetsonSubsystem jetson(&drivers, &gimbal, &odo);
@@ -443,7 +440,6 @@ TEST_F(AutoDriveCommandTest, DefaultKeepsDrivingToTheLastGoalAfterGoalsStop) {
 TEST_F(AutoDriveCommandTest, GoalTimeoutStopsTranslationAndTheNextGoalResumesIt) {
     subsystems::JetsonSubsystem jetson(&drivers, &gimbal, &odo);
     AutoDriveCommand command(&drivers, &drive, &gimbal, &jetson, &odo, {}, 1000);
-    // The last goal before the gap arrives at 500 ms.
     const auto commanded = driveWithGoalGap(command, 501, 4000, 4200);
     EXPECT_GT(commanded[1500].magnitude(), 1.0f) << "exactly the timeout is still fresh";
     for (size_t i = 1501; i < 4000; ++i) {
@@ -459,7 +455,7 @@ TEST_F(AutoDriveCommandTest, GapsShorterThanTheGoalTimeoutChangeNothing) {
     AutoDriveCommand steady(&drivers, &drive, &gimbal, &jetson, &odo, {}, 1000);
     const auto expected = driveWithGoalGap(steady, 3000, 3000, 3000);
     AutoDriveCommand gappy(&drivers, &drive, &gimbal, &jetson, &odo, {}, 1000);
-    const auto commanded = driveWithGoalGap(gappy, 501, 1500, 3000);  // nine goals lost
+    const auto commanded = driveWithGoalGap(gappy, 501, 1500, 3000);
     for (size_t i = 0; i < expected.size(); ++i) {
         ASSERT_EQ(commanded[i].getX(), expected[i].getX()) << i;
         ASSERT_EQ(commanded[i].getY(), expected[i].getY()) << i;
@@ -481,7 +477,7 @@ TEST_F(AutoDriveCommandTest, GoalTimeoutKeepsAnArrivedSpinButNeverChasesAStaleGo
     EXPECT_GT(spin(), 1.0f);
     EXPECT_FLOAT_EQ(translation(), 0);
 
-    odo.relocalizeTo(-2.90f, -0.635f);  // shoved out of the spin radius
+    odo.relocalizeTo(-2.90f, -0.635f);
     command.execute();
     EXPECT_FLOAT_EQ(translation(), 0);
     EXPECT_LT(std::abs(spin()), 1.0f);
@@ -498,7 +494,7 @@ TEST_F(AutoDriveCommandTest, GoalTimeoutSurvivesTheClockRollover) {
     hosted::timeMs = std::numeric_limits<uint32_t>::max() - 499;
     goal(-2.40f, -0.635f);
     command.execute();
-    hosted::timeMs = 500;  // 1000 ms later
+    hosted::timeMs = 500;
     command.execute();
     EXPECT_GT(translation(), 0);
     hosted::timeMs = 501;

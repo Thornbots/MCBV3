@@ -24,7 +24,7 @@ public:
         uint8_t seqNumber;
         uint8_t crc8;
         uint16_t messageType;
-        uint8_t data[SERIAL_RX_BUFF_SIZE + 2];  // +2 for CRC16
+        uint8_t data[SERIAL_RX_BUFF_SIZE + 2];
         
         outgoingDataFrame(uint16_t len, uint16_t msgType, const uint8_t* dataToBeSent);
     } modm_packed;
@@ -46,7 +46,6 @@ public:
 
     bool isConnected() const;
 
-    // Require full airtime since enqueue and actual hardware transmission-complete.
     bool isWireIdle();
     static constexpr uint32_t wireTimeUs(size_t bytes) {
         return (bytes * 10ULL * 1000000U + UART_BAUD_RATE - 1U) / UART_BAUD_RATE;
@@ -57,8 +56,7 @@ public:
     inline bool hasNewMessage() { return hasNewData; }
 
     using PingHandler = void (*)(void*, uint8_t, uint32_t);
-    // (context, message type, payload, length, receipt ms); true if it owns the type.
-    // Types nobody owns fall through to the PING handler and the shared mailbox.
+    // (context, message type, payload, length, receipt ms); returns true if it owns the type.
     using MessageHandler = bool (*)(void*, uint16_t, const uint8_t*, uint16_t, uint32_t);
     void setMessageHandler(void* context, MessageHandler handler) {
         messageContext = context;
@@ -69,10 +67,9 @@ public:
         pingHandler = handler;
     }
 
-    // Milliseconds since boot, wrapping every 2^32 ms.
+    // ms since boot, wrapping at 2^32
     uint32_t getCurrentTime() const;
 
-    // When the newest frame (the one in the mailbox if unconsumed) arrived, same clock.
     uint32_t getLastReceivedTime() const { return mailboxReceivedTime; }
 
     tap::communication::serial::Uart::UartPort getPort() const;
@@ -88,16 +85,12 @@ private:
     uint32_t lastReceivedTime;
     uint32_t mailboxReceivedTime = 0;
 
-    // TODO: maybe implement cicular queue one day to prevent starving of msg
-    //  static constexpr int queueLength = 5;
-    //  ReceivedSerialMessage messageQueue[queueLength];
     uartMsg mostRecentMessage;
 
     const tap::communication::serial::Uart::UartPort port;
 
-    static constexpr uint32_t CONNECTION_TIMEOUT = 1000;  // Timeout in ms
+    static constexpr uint32_t CONNECTION_TIMEOUT = 1000;  // ms
     
-    // for outgoingDataFrame
     static constexpr size_t HEADER_SIZE = offsetof(outgoingDataFrame, data);
     static constexpr size_t CRC8_COVERAGE = offsetof(outgoingDataFrame, crc8);
     static constexpr size_t CRC16_TRAILER_SIZE = sizeof(uint16_t);

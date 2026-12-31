@@ -62,7 +62,6 @@ TEST_F(RefWrapperTest, RedRobotIsNotBlue) {
     EXPECT_FALSE(drivers.refWrapper.isBlue());
 }
 
-// Flywheel stop buttons work again once the link is gone.
 TEST_F(RefWrapperTest, InGameNeedsALiveRefereeLink) {
     EXPECT_FALSE(drivers.refWrapper.inGame());
     game(GameStage::IN_GAME, 200);
@@ -107,7 +106,6 @@ TEST_F(RefWrapperTest, JetsonSeesACountdownAtZeroAsACountdown) {
     close(sockets[1]);
 }
 
-// A referee system without a match server never sends a game type.
 TEST_F(RefWrapperTest, UiDrawsWithoutAGameType) {
     subsystems::UISubsystem ui{&drivers};
     StringGraphic text{subsystems::UISubsystem::Color::CYAN, "ui", 10, 10, 20, 2};

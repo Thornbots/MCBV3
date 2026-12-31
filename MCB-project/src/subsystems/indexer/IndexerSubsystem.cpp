@@ -15,16 +15,15 @@ void IndexerSubsystem::initialize() {
     drivers->commandScheduler.registerSubsystem(this);
     timer.stop();
     
-    finishInitialize(); //initialize motors and any other things Single and Hero want to do
+    finishInitialize();
 }
 
 void IndexerSubsystem::refresh() {
     
-    // check if indexAtRate or indexNShotsAtRate should call tryShootOnce
     if(timer.execute()) {
-        tryShootOnce();                                //shoot
-        if(numShotsRemaining>0) numShotsRemaining--;   //count it if we should (if -1 then we don't count it)
-        if(numShotsRemaining==0) stopIndexingAtRate(); //if it is now zero, stop
+        tryShootOnce();
+        if(numShotsRemaining>0) numShotsRemaining--;
+        if(numShotsRemaining==0) stopIndexingAtRate();
     }
     
     finishRefresh();
@@ -41,15 +40,11 @@ bool IndexerSubsystem::indexAtRate(float inputShotsPerSecond) {
     isStopped = false;
     bool shootImmediately = isDoneIndexingAtRate();
     
-    // just now indexing at rate, shoot once now
     if(shootImmediately){
         tryShootOnce();
     }
     
-    // maybe this gets called repeatedly while someone is trying index.
-    // so shouldn't do anything to the timer if there wasn't a change
     if(shotsPerSecond!=inputShotsPerSecond) {
-        // set timer, shoot on execute
         timer.restart(1000/inputShotsPerSecond);
     }
     shotsPerSecond=inputShotsPerSecond;
@@ -65,9 +60,8 @@ bool IndexerSubsystem::indexNShotsAtRate(float inputShotsPerSecond, int numShots
     bool shotImmediately = indexAtRate(inputShotsPerSecond);
     numShotsRemaining = numShots;
     if(shotImmediately) 
-        numShotsRemaining--; //if shot one, count it
+        numShotsRemaining--;
         
-    // if they only wanted to shoot one singular shot and we shot it now
     if(numShotsRemaining==0) stopIndexingAtRate();
             
     return shotImmediately;
@@ -88,7 +82,6 @@ bool IndexerSubsystem::isDoneIndexingAtRate() {
 void IndexerSubsystem::stopIndex() {
     stopIndexingAtRate();
     isStopped = true;
-    // maybe something else too
     finishStopIndex();
 }
 
@@ -106,7 +99,6 @@ void IndexerSubsystem::manualUnjam() {
 
 
 
-// Hero overrides
 bool IndexerSubsystem::isProjectileAtBeam() {
     return true;
 }
@@ -116,7 +108,6 @@ bool IndexerSubsystem::isIndexOnline() {
 }
 
 bool IndexerSubsystem::refPoweringIndex() {
-    // return true; //might just be before we get firmware updated
     return drivers->refWrapper.refPoweringIndex();
 }
 
@@ -139,7 +130,6 @@ bool IndexerSubsystem::autoUnjamTrigger(tap::motor::DjiMotor* unjamMotor) {
 }
 
 void IndexerSubsystem::doAutoUnjam(tap::motor::DjiMotor* unjamMotor, tap::arch::MilliTimeout& timeoutUnjam, bool& isAutoUnjamming) {
-    //if unjamming
     if(isAutoUnjamming){
         if(timeoutUnjam.isExpired()){
             timeoutUnjam.stop();
@@ -147,8 +137,6 @@ void IndexerSubsystem::doAutoUnjam(tap::motor::DjiMotor* unjamMotor, tap::arch::
         }
     }
 
-    //if we are here, isAutoUnjamming is false or inputBallsPerSecond<=0
-    //if we are slow and trying to go forward
     if(autoUnjamTrigger(unjamMotor)){
         if(timeoutUnjam.isStopped()){
             timeoutUnjam.restart(AUTO_UNJAM_TIME_UNDER_THRESH*1000);

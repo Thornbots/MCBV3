@@ -15,12 +15,12 @@ static tap::arch::PeriodicMilliTimer servoSecondTimer(100);
 class ServoSubsystem : public tap::control::Subsystem
 {
 
-protected:  // Private Variables
+protected:
 src::Drivers* drivers;
 tap::motor::Servo* servo;
 bool targetIsClosed = true;
 
-public:  // Public Methods
+public:
 
 constexpr static float OPEN_POSITION = 1.0f;
 constexpr static float CLOSED_POSITION = 0.0f;
@@ -38,6 +38,6 @@ void setOpen();
 
 bool getTargetIsClosed();
 
-private:  // Private Methods
+private:
 };
 } //namespace subsystems

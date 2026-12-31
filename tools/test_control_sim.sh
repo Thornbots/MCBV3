@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Build the closed-loop control sim from the shipped controllers. With no arguments
-# or gtest flags run its limits; `report` and `fit` run the tool (README.md#control-sim).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../MCB-project"
 mkdir -p build/unit-tests

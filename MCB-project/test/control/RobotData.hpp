@@ -5,9 +5,7 @@
 #include "Configs.hpp"
 #include "Metrics.hpp"
 
-// What the sentry did, and whether a plant does the same (README.md#control-sim).
-// Shake: POSE at 90 Hz on 2026-12-13, MCBV3 #162 and #164. Traces and the pitch-to-yaw
-// phase: bag_2 of 2026-12-06.
+// Recorded on the robot: shake from MCBV3 #162 and #164, traces from bag_2 of 2026-12-06.
 namespace control_sim {
 using Row = std::array<double, 26>;  // columns: FittedPlants.hpp
 
@@ -33,11 +31,7 @@ inline Row nominalRow() {
             p.imuMisalign, p.chassisHz};
 }
 
-// POSE head_pitch as the gimbal powered on, 2026-12-06 bag_2 at 4.75 s: seconds, deg.
-// Yaw held 90 deg away from the look point, so the gimbal was on the sticks with its
-// boot setpoint of 0; the head settled 1.02 deg nose-down of it. Three later look-point
-// holds in the bag settle 1.05-1.12 deg nose-down of the solver's pitch, the same droop.
-// The build was that afternoon's nightly (KP 80, KPV 0, chicken mode on, unfiltered).
+// POSE head_pitch as the gimbal powered on: s, deg. It settles 1.02 deg below its setpoint.
 constexpr double kPowerOnStart = 19.25, kPowerOnTarget = 0;
 constexpr double kPowerOnPitch[][2] = {
     {-0.001, 19.17}, {0.009, 18.41}, {0.019, 17.80}, {0.029, 17.18}, {0.050, 15.45}, {0.059, 14.31},
@@ -52,8 +46,7 @@ constexpr double kPowerOnPitch[][2] = {
     {0.599, 1.03}, {0.609, 1.00}, {0.619, 0.99}, {0.629, 0.99}, {0.650, 0.99}, {0.659, 1.01},
     {0.669, 1.02}, {0.679, 1.04}, {0.689, 1.04}, {0.699, 1.02}};
 
-// RMS difference from that recording, deg, over the ringing after the first crossing;
-// the start time is aligned by the best of a few ms, since POSE is sent every 10 ms.
+// RMS deg over the ringing; the start is aligned to a few ms, as POSE comes every 10 ms.
 inline double powerOnError(PlantParams p, const LoopConfig& c, double* slewMs = nullptr) {
     p.pitchStart = p.pitchStop = kPowerOnStart * kDeg;
     const Trace t = run(p, c, 0.8, [](double) {
@@ -79,10 +72,8 @@ inline double powerOnError(PlantParams p, const LoopConfig& c, double* slewMs = 
     return best;
 }
 
-// POSE yaw and pitch, deg, as the sticks handed over to a look point 90 deg away in the
-// same bag, 6.93 s: a yaw step, and pitch from 0 to the -5 deg limit (the solver asks for
-// -7.7). The slow 5 deg pitch decay afterwards is the tilt filter: turning the head tilts
-// its idea of up, by gyro misalignment (fitted here as imuMisalign) or drift.
+// POSE yaw and pitch, deg, handing over to a look point 90 deg away. The slow pitch decay
+// afterwards is the recorded tilt filter, not the plant.
 constexpr double kSlew[][3] = {
     {-0.020, 89.95, 1.03}, {-0.010, 89.95, 0.99}, {-0.000, 90.02, 1.22}, {0.010, 89.61, 0.49},
     {0.020, 87.76, -0.39}, {0.030, 84.92, -1.53}, {0.041, 80.77, -1.81}, {0.050, 76.36, -1.83},
@@ -145,23 +136,18 @@ inline bool matchesSlew(const Row& row, bool pitchToo) {
 
 inline bool within(double x, double low, double high) { return x >= low && x <= high; }
 
-// Yaw at KPV 2.8: 1.4 deg at 10.1-10.7 Hz light, 0.40-0.52 deg near 8 Hz loaded.
-// At KPV 1.8 the driver saw it calmer.
 inline bool matchesYaw(const Row& row) {
     if (!matchesSlew(row, false)) return false;
     const Shake light = patrolShake(plantFrom(row, true), shaky2026());
     if (!within(light.yaw, 1.0, 1.9) || !within(light.yawPeakHz, 9.3, 11.6)) return false;
     const Shake loaded = patrolShake(plantFrom(row, false), shaky2026());
     if (!within(loaded.yaw, 0.3, 0.7) || !within(loaded.yawPeakHz, 7, 9.8)) return false;
-    // The 12-06 bag holds yaw to a few hundredths of a degree when nothing moves it.
+    // The bag holds yaw to a few hundredths of a degree when nothing moves it.
     if (patrolShake(plantFrom(row, false), shaky2026(), 0).yaw > 0.05) return false;
     return patrolShake(plantFrom(row, true), nightly2026()).yaw < 0.8 * light.yaw;
 }
 
-// Pitch at KPV 2.8 with a loaded hopper: 0.28 deg with chicken mode off and 0.53 deg
-// near 8 Hz with it on. Yaw shook 1.3 times harder in that run too, so the contrast is
-// not required. With a light hopper pitch follows yaw at 0.28-0.33 of its size, in
-// antiphase. The power-on step and the slew must match as well.
+// Yaw shook 1.3 times harder with chicken mode on, so that contrast is not required.
 inline bool matchesPitch(const Row& row) {
     const PlantParams loaded = plantFrom(row, false);
     // Unpowered, the head stays on its nose-down stop, so friction holds its weight.

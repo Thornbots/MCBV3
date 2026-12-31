@@ -72,8 +72,6 @@ public:
     const char* getName() const override { return "MCB mapping restrictions"; }
 
 private:
-    // Right stick up for MAPPING_HOLD_TIME requests one save per hold. The start
-    // hold must be released first; holds outside Ready/Mapping are discarded.
     void updateSaveHold() {
         using Remote = tap::communication::serial::Remote;
         const bool up = drivers->remote.isConnected() &&

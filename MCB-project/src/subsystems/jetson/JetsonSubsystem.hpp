@@ -22,8 +22,7 @@ using namespace tap::algorithms::ballistics;
 
 namespace subsystems {
 
-// Named after the Jetson's ROS topic each one carries. Wire layouts:
-// ros2_dji_serial_bridge's UART_PROTOCOL.md, the Jetson's side of this file.
+// Wire layouts: UART_PROTOCOL.md in ros2_dji_serial_bridge.
 enum UartMessage : uint8_t{
     // incoming
     NAV_GOAL = 0,
@@ -43,57 +42,52 @@ enum UartMessage : uint8_t{
 
 
 enum OdomStatus : uint8_t{
-    ODOM_PODS = 0,                  // odometry pods healthy, best accuracy
-    ODOM_DRIVETRAIN = 1,            // drivetrain odometry, degraded by wheel slip
-    ODOM_I2C_DEAD = 2,              // I2C bus dead, no pod data, no fallback
-    ODOM_I2C_DEAD_DRIVETRAIN = 3    // I2C bus dead, drivetrain odometry instead
+    ODOM_PODS = 0,
+    ODOM_DRIVETRAIN = 1,
+    ODOM_I2C_DEAD = 2,
+    ODOM_I2C_DEAD_DRIVETRAIN = 3
 };
 
-// Navigation fixes use the field frame; raw POSE starts at (0, 0).
-// Field x points toward blue's base (OdometrySubsystemConstants.hpp).
+// RELOCALIZE and NAV_GOAL use the field frame; raw POSE starts at (0, 0).
 
-// =================== Incoming message types =======================
-
-// where sentry wants to go
 struct NavGoal
 {
-    float x = 0; //meters
-    float y = 0; //meters
+    float x = 0; // m
+    float y = 0; // m
 };
 
 
-static constexpr uint8_t CV_TARGET_FLAG_TYPE_C_BASED_PATROL = 0x02; // 0 stops patrolling, 1 allows it
-static constexpr uint8_t CV_TARGET_FLAG_TURN_TO_HIT = 0x04;         // 0 stops turning toward a hit, 1 allows it
+static constexpr uint8_t CV_TARGET_FLAG_TYPE_C_BASED_PATROL = 0x02;
+static constexpr uint8_t CV_TARGET_FLAG_TURN_TO_HIT = 0x04;
 static constexpr uint8_t CV_TARGET_FLAGS_DEFAULT = CV_TARGET_FLAG_TURN_TO_HIT | CV_TARGET_FLAG_TYPE_C_BASED_PATROL;
-// Idle look point: x/y/z in the Jetson's raw aim odom (REP-105, z up). Never a target or a fire request.
+// Idle look point in raw aim odom, z up. Never a target or a fire request.
 struct CvTarget
 {
-    float x = 0;           // meters
-    float y = 0;           // meters
-    float z = 0;           // meters, up
-    uint8_t flags = CV_TARGET_FLAGS_DEFAULT;     // CV_TARGET_FLAG_* bits; 0 and 3-7 reserved (0)
+    float x = 0;           // m
+    float y = 0;           // m
+    float z = 0;           // m
+    uint8_t flags = CV_TARGET_FLAGS_DEFAULT;     // CV_TARGET_FLAG_* bits
 } modm_packed;
 static_assert(sizeof(CvTarget) == 13, "CV_TARGET payload is 13 bytes");
 
-static constexpr uint8_t TARGET_STATE_FLAG_VALID = 0x01;               // assigned model
-static constexpr uint8_t TARGET_STATE_FLAG_TYPE_C_BASED_PATROL = 0x02; // as CV_TARGET's bit 1
+static constexpr uint8_t TARGET_STATE_FLAG_VALID = 0x01;
+static constexpr uint8_t TARGET_STATE_FLAG_TYPE_C_BASED_PATROL = 0x02;
 static constexpr uint8_t TARGET_STATE_FLAG_CLEAR = 0x04;               // release; overrides valid
-// Tracked enemy armor model in raw aim odom at the state's stamp. Ages are the
-// bridge's at write time; the MCB adds time since receipt.
+// Raw aim odom at the state's stamp. Ages are the bridge's at write time: add time since receipt.
 struct TargetState
 {
     float center[3];        // m
     float velocity[3];      // m/s
     float acceleration[3];  // m/s^2
-    float yaw;              // rad, [-pi, pi)
-    float yaw_rate;         // rad/s, + CCW
+    float yaw;              // rad
+    float yaw_rate;         // rad/s, CCW positive
     float radius[2];        // m
     float z_offset[2];      // m
     float panel[3];         // m
     uint16_t state_age_ms;      // write time - header.stamp
     uint16_t detection_age_ms;  // write time - detection_stamp
     uint16_t track_id;
-    uint8_t confidence;     // round(confidence * 255)
+    uint8_t confidence;     // 0-255
     uint8_t flags;          // TARGET_STATE_FLAG_*; 3-7 reserved (0)
 } modm_packed;
 static_assert(sizeof(TargetState) == 80, "TARGET_STATE payload is 80 bytes");
@@ -101,27 +95,23 @@ static_assert(offsetof(TargetState, yaw) == 36 && offsetof(TargetState, radius) 
               offsetof(TargetState, z_offset) == 52 && offsetof(TargetState, panel) == 60 &&
               offsetof(TargetState, state_age_ms) == 72 && offsetof(TargetState, track_id) == 76 &&
               offsetof(TargetState, flags) == 79, "TARGET_STATE offsets");
-// The bridge stamps ages as it starts writing; the frame (7-byte DJI header,
-// payload, CRC16) completes one airtime later, when the MCB stamps receipt.
+// The bridge stamps ages as it starts writing; receipt is one airtime later.
 static constexpr float TARGET_STATE_AIRTIME_S = UARTCommunication::wireTimeUs(7 + sizeof(TargetState) + 2) * 1e-6f;
 
-//where lidar thinks the robot is
 struct Relocalize
 {
-    float x = 0; //meters
-    float y = 0; //meters
+    float x = 0; // m
+    float y = 0; // m
 } modm_packed;
 
 
-// =================== Output message types =======================
-
 struct Pose
 {
-    float x;          //meters
-    float y;          //meters
-    float vel_x;      //meters/second
-    float vel_y;      //meters/second
-    float head_pitch; //rad
+    float x;          // m
+    float y;          // m
+    float vel_x;      // m/s
+    float vel_y;      // m/s
+    float head_pitch; // rad
     float head_yaw;   //rad, field frame, counterclockwise, fmod range (-2pi, 2pi)
     OdomStatus odom_status;
 } modm_packed;
@@ -135,14 +125,6 @@ struct RefSys
     float delta_angle_got_hit_in; // current chassis-relative bearing, radians, CCW positive; 123 means none since last REF_SYS
 
     uint8_t booleans;
-    // bool isOnBlueTeam;
-    // bool isHealing;
-    // bool isInReloadZone;
-    // bool isInCenterZone;
-    // bool doesTeamOccupyCenterZone;
-    // bool doesOpponentTeamOccupyCenterZone;
-    // bool doesChassisHavePower;
-    // bool doesGimbalHavePower;
 } modm_packed;
 
 struct Ping
@@ -150,7 +132,6 @@ struct Ping
     uint8_t number=0;
 } modm_packed;
 
-// ==== struct type to enum mapping ===
 template<typename T>
 struct StructToMessageType;
 template<> struct StructToMessageType<NavGoal> { static constexpr UartMessage value = NAV_GOAL; };
@@ -163,7 +144,7 @@ template<> struct StructToMessageType<Ping> { static constexpr UartMessage value
 
 
 class JetsonSubsystem : public tap::control::Subsystem {
-private:  // Private Variables
+private:
     src::Drivers* drivers;
     GimbalSubsystem* gimbal;
     OdometrySubsystem* odo;
@@ -181,8 +162,6 @@ private:  // Private Variables
     uint32_t targetReceivedMs = 0, clearReceivedMs = 0;
     bool targetPending = false, clearPending = false;
 
-    // Latest unconsumed payload of one message type: a newer frame of the same type
-    // replaces it, other types never do. Wrong-size frames are dropped.
     template<class T>
     struct Mailbox {
         T value{};
@@ -200,16 +179,15 @@ private:  // Private Variables
             *output = value;
             return true;
         }
-        // Also consumes a payload that is too old, without delivering it.
+        // Also discards a payload that is too old.
         bool takeFresh(T* output, uint32_t nowMs, uint32_t maxAgeMs) {
             if (pending && static_cast<uint32_t>(nowMs - receivedMs) > maxAgeMs) pending = false;
             return take(output);
         }
     };
-    // Nothing overwrites an idle command's mailbox once its stream stops, so a command
-    // scheduled later must not act on what is left there.
+    // A command scheduled later must not act on an old goal or look point.
     static constexpr uint32_t NAV_GOAL_MAX_AGE_MS = 500;   // waypoint_nav repeats at 10 Hz
-    static constexpr uint32_t CV_TARGET_MAX_AGE_MS = 200;  // the idle point's validity
+    static constexpr uint32_t CV_TARGET_MAX_AGE_MS = 200;
     Mailbox<NavGoal> navGoalMailbox;
     Mailbox<CvTarget> cvTargetMailbox;
     Mailbox<Relocalize> relocalizeMailbox;
@@ -220,7 +198,7 @@ private:  // Private Variables
     void receiveTarget(const uint8_t* bytes, uint16_t length, uint32_t receivedMs);
 
 
-public:  // Public Methods
+public:
     JetsonSubsystem(src::Drivers* drivers, GimbalSubsystem* gimbal, OdometrySubsystem* odo);
 
     ~JetsonSubsystem() {}
@@ -229,34 +207,29 @@ public:  // Public Methods
 
     void refresh() override;
 
-    // Cooperative main-loop API, not ISR/thread safe. Copies one value; false drops it.
-    // Accepts nullptr only for length zero. No allocation or UART I/O here.
+    // Main loop only: not ISR- or thread-safe. False means dropped.
     bool sendDebug(const uint8_t* data, size_t length);
 
 #ifdef SENTRY
-    // Also serviced while IMU calibration prevents scheduler refreshes.
     void serviceMappingPing();
 #endif
     
-    // Apply a navigation fix without changing raw POSE or gimbal aim odometry.
     void checkApplyRelocalize();
 
     bool updateROS(Vector2d* targetPosition, Vector2d* targetVelocity, Vector2d* jetsonExpectedPosition);
 
-    // AutoAimAndFireCommand knows how to interpret the CvTarget message
     bool getCvTarget(CvTarget* cvTarget);
-    // Same for TARGET_STATE; also reports when the frame arrived (ms), so the caller
-    // can age it: wire age + time since receipt.
+    // receivedMs is the receipt time: age is the wire age plus the time since then.
     bool getTargetState(TargetState* targetState, uint32_t* receivedMs);
     
 
 
-private:  // Private Methods
+private:
     void serviceDebug();
 
     template<class msg_type> 
     inline bool sendMsg(msg_type* msg){
-        bool status = drivers->uart.isFinishedWriting(); //TODO: this is not necessary because uart has a buffer?
+        bool status = drivers->uart.isFinishedWriting();
         if(status)
             return drivers->uart.sendMsg((uint8_t*)msg, StructToMessageType<msg_type>::value, sizeof(msg_type));
         return false;

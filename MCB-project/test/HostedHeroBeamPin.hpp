@@ -1,6 +1,5 @@
 // Copyright 2026 Thornbots. SPDX-License-Identifier: GPL-3.0-or-later
-// The hosted board has no beam-break pin. test_hosted_cpp.sh force-includes this so
-// the hero's unchanged sources compile; the beam always reads unbroken.
+// test_hosted_cpp.sh force-includes this: the hosted board has no beam-break pin.
 #pragma once
 #include "tap/board/board.hpp"
 

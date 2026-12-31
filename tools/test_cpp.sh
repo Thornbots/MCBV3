@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Exercise package-owned geometry and chassis code without vendor test suites.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../MCB-project"
 python3 ../tools/test_mapping_hook.py

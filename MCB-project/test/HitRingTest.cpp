@@ -22,7 +22,7 @@ protected:
         ring.update();
         drivers.hitTracker.beginControlCycle();
     }
-    // Centre of the arc the UI would draw next, in degrees clockwise from the top.
+    // Degrees clockwise from the top.
     int drawnCentre() {
         ring.resetIteration();
         auto* arc = static_cast<Arc*>(ring.getNext());
@@ -51,7 +51,7 @@ TEST_F(HitRingTest, EachPanelDrawsOnItsOwnSideAtAnyHeadYaw) {
 }
 
 TEST_F(HitRingTest, ChassisAngleUnderTheHeadMovesTheRing) {
-    hit(1.0f, QUARTER_TURN, 0);  // head is a quarter turn left of the chassis front
+    hit(1.0f, QUARTER_TURN, 0);
     EXPECT_EQ(drawnCentre(), 90);
 }
 

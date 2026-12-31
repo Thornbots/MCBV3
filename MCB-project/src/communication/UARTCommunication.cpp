@@ -8,9 +8,7 @@ UARTCommunication::UARTCommunication(tap::Drivers* drivers, tap::communication::
     : DJISerial(drivers, _port, isRxCRCEnforcementEnabled),
       hasNewData(false),
       port(_port) {
-    // Good practice
     memset(&mostRecentMessage, 0, sizeof(uartMsg));
-    // Initial time
     lastReceivedTime = getCurrentTime();
 }
 
@@ -22,10 +20,8 @@ UARTCommunication::outgoingDataFrame::outgoingDataFrame(uint16_t len, uint16_t m
 
     if (dataLen != 0) std::memcpy(data, dataToBeSent, dataLen);
 
-    // CRC8 covers fixed header fields only
     crc8 = tap::algorithms::calculateCRC8(reinterpret_cast<uint8_t*>(this), CRC8_COVERAGE);
 
-    // CRC16 covers header + payload
     const size_t crc16Coverage = HEADER_SIZE + dataLen;
 
     uint16_t crc16 = tap::algorithms::calculateCRC16(reinterpret_cast<uint8_t*>(this), crc16Coverage);
@@ -56,7 +52,6 @@ void UARTCommunication::messageReceiveCallback(const ReceivedSerialMessage& comp
     lastReceivedTime = getCurrentTime();
 }
 
-// Will we constantly receive data in a stream?
 void UARTCommunication::update() {
     updateSerial();
 
@@ -68,17 +63,14 @@ void UARTCommunication::update() {
 const UARTCommunication::uartMsg UARTCommunication::getLastMsg() { return mostRecentMessage; }
 
 bool UARTCommunication::sendMsg(uint8_t* dataToBeSent, uint16_t messageType, uint16_t dataLen) {
-    // Update the timestamp before sending.
-    // output.timestamp = getCurrentTime();
     if (dataLen > SERIAL_RX_BUFF_SIZE) {
-        // RAISE_ERROR(drivers, "received message length longer than allowed max");
         return false;
     }
     outgoingDataFrame msg(dataLen, messageType, dataToBeSent);
 
-    const size_t frameLen = HEADER_SIZE +        // everything before data
-                            dataLen +            // payload
-                            CRC16_TRAILER_SIZE;  // CRC16
+    const size_t frameLen = HEADER_SIZE +
+                            dataLen +
+                            CRC16_TRAILER_SIZE;
 
     frameStartUs = tap::arch::clock::getTimeMicroseconds();
     lastFrameBytes = frameLen;  // Also guard partial/failed writes conservatively.

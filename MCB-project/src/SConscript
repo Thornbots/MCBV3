@@ -23,7 +23,6 @@ Import("args")
 Import("sources")
 
 
-# Don't compile this stuff when testing
 IGNORED_FILES_WHILE_TESTING = ["main.cpp"]
 
 ignored_files = []
@@ -40,7 +39,6 @@ else:
 
 env_cpy = env.Clone()
 
-# Append on the global robot target build flag
 env_cpy.AppendUnique(CCFLAGS=[f"-D {x}" for x in c_flags])
 
 ignored_files.append("main_src_not_compiled.cpp")

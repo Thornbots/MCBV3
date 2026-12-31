@@ -33,7 +33,6 @@ float OdometrySubsystem::getStartYaw() {
 
 
 
-// the pods are x right, y forward of the start: forward is raw y, left is raw -x
 bool OdometrySubsystem::relocalizeTo(float newX, float newY) {
     if (!std::isfinite(newX) || !std::isfinite(newY)) return false;
     if (!updateAimPosition()) return false;
@@ -87,7 +86,6 @@ void OdometrySubsystem::pointForwards() {
 
 
 
-// Same axes change as updateAimPosition().
 float OdometrySubsystem::getXVel(){
     return Vector2d(odoUnit->getYVel(), -odoUnit->getXVel()).rotate(getStartYaw()).getX();
 }

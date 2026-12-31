@@ -20,9 +20,7 @@ using subsystems::JetsonSubsystem;
 
 class AutoDriveCommand : public tap::control::Command {
 public:
-    // Hold position when no fresh NAV_GOAL has arrived for this long; the next one resumes
-    // the drive. 0 turns it off. Suggested once tried on a robot: 1000. See
-    // README.md#nav_goal-timeout.
+    // 0 = off; read README.md#nav_goal-timeout before enabling it.
     static constexpr uint32_t NAV_GOAL_TIMEOUT_MS = 0;
 
     AutoDriveCommand(src::Drivers* drivers, DrivetrainSubsystem* drive, GimbalSubsystem* gimbal,
@@ -51,18 +49,16 @@ public:
     bool getIsScheduled();
 
 private:
-    // Spin only once settled on the goal. Travel holds the nearest field quarter
-    // turn, because the 0.84 m spin sweep is wider than the Starting Zone's
-    // 0.745 m doorway (sim world/arcc_s2_3v3/cad/NOTES.md).
+    // The 0.84 m spin sweep nearly fills the Starting Zone doorway: spin only once on the goal.
     static constexpr float SPIN_START_RADIUS = 0.025f; // m, inside the 0.05 m doorway waypoint tolerance
-    static constexpr float SPIN_STOP_RADIUS = 0.30f;   // m, hysteresis against chatter
+    static constexpr float SPIN_STOP_RADIUS = 0.30f;   // m
     static constexpr float SETTLED_SPEED = 0.10f;      // m/s
     static constexpr float SPIN_VELOCITY = 9.0f;       // rad/s
     static constexpr float TRAVEL_HEADING_ERROR = 0.06f; // rad
     static constexpr float SETTLED_YAW_RATE = 0.35f;   // rad/s, before translation or spin starts
-    static constexpr float TRAVEL_YAW_RATE = 1.5f;    // rad/s, while holding the heading in travel
-    static constexpr float WAYPOINT_HANDOFF_RADIUS = 0.25f; // m, covers the doorway exit tolerance
-    static constexpr float CORNER_LOOKAHEAD = 0.25f;   // m, initial lead along the new leg
+    static constexpr float TRAVEL_YAW_RATE = 1.5f;    // rad/s
+    static constexpr float WAYPOINT_HANDOFF_RADIUS = 0.25f; // m
+    static constexpr float CORNER_LOOKAHEAD = 0.25f;   // m
 
     src::Drivers* drivers;
     JetsonSubsystem* jetson;

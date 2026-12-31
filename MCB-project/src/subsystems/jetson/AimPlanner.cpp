@@ -171,7 +171,6 @@ bool shot_window(const TargetInput& in, int panel, float flight_time, const Vec3
     const float since = (in.yaw_rate > 0 ? phase : QUARTER_TURN - phase) / w;
     const float until = QUARTER_TURN / w - since;
     if (!gating) return since >= t.chase_settle_s && until >= t.chase_margin_s;
-    // Only the imminent face-on crossing; the measured outline gate also applies.
     return std::abs(theta) <= w * 0.001f;
 }
 
@@ -199,7 +198,7 @@ std::optional<Impact> predict_impact(const TargetInput& in, const Plan& plan, co
         const Vec3 delta = p - panel.center;
         const float residual = dot(delta, panel.normal);
         const float deriv = dot(v - panel.velocity, panel.normal) + dot(delta, panel.normal_rate);
-        // A front-side forward crossing requires motion into the outward normal.
+        // Only a crossing into the panel's front face counts.
         if (!std::isfinite(residual) || !std::isfinite(deriv) || deriv >= -1e-4f) return std::nullopt;
         if (std::abs(residual) <= 1e-6f) {
             const float u = dot(delta, panel.width), h = dot(delta, panel.height);
@@ -249,7 +248,6 @@ Plan AimControl::tick(uint32_t now_ms, const Vec3& pivot_now, const Vec3& shoote
         const Plan before = solved_;
         const float since = (now_ms - solved_ms_) * 0.001f;
         solved_ = planner_.plan(now_ms, aged(now_ms), pivot_now, shooter_vel);
-        // A new state that moves a chase aim point says the model has not settled.
         if (dirty_ && before.valid && solved_.valid && !before.spinning && !solved_.spinning &&
             norm(solved_.aim - (before.aim + before.aim_rate * since)) > tuning().jump_hold_m)
             jump_ms_ = now_ms;
@@ -258,8 +256,7 @@ Plan AimControl::tick(uint32_t now_ms, const Vec3& pivot_now, const Vec3& shoote
         replanned_ = true;
     }
     auto out = solved_;
-    // The smooth solution describes muzzle exit. Back-project to the current
-    // controller tick so physical rate extrapolation reaches that solution at exit.
+    // The solution describes muzzle exit: back-project by the latency, or it counts twice.
     const float dt = (now_ms - solved_ms_) * 0.001f - tuning().firmware_latency_s;
     out.aim = out.aim + out.aim_rate * dt;
     out.yaw += out.yaw_rate * dt;

@@ -86,7 +86,6 @@ TEST_F(DrivetrainPowerLimitTest, ALowerRefereeLimitWinsDuringStartup) {
     EXPECT_FLOAT_EQ(limit(), 45);
 }
 
-// Every other value of the 4-bit field, since the Sentry Tournament's is unpublished.
 TEST_F(DrivetrainPowerLimitTest, OtherGameTypesFollowTheRefereeAtEveryStage) {
     for (int type = 0; type < 16; ++type) {
         if (type == static_cast<int>(GameType::ROBOMASTER_RMUL_3V3)) continue;
@@ -143,7 +142,7 @@ TEST_F(DrivetrainPowerLimitTest, StaleRobotStatusIsCappedWhileOtherMessagesArriv
     EXPECT_FLOAT_EQ(limit(), 80);
 }
 
-// The buffer reads 0 J too, so 10 W more comes off.
+// The buffer reads 0 J too, so another 10 W comes off.
 TEST_F(DrivetrainPowerLimitTest, MissingRefereeStillLimitsTorqueFromRest) {
     drive.refresh();
     drive.setTargetTranslation(Pose2d(5, 0, 0), false);
@@ -156,16 +155,15 @@ TEST_F(DrivetrainPowerLimitTest, MissingRefereeStillLimitsTorqueFromRest) {
     EXPECT_LT(missing, largestOutput());
 }
 
-// The sentry spins at -12 rad/s, below autoboost's 6 rad/s threshold, so 80 W still boosts.
+// The sentry's -12 rad/s is below autoboost's 6 rad/s threshold, so 80 W still boosts.
 TEST_F(DrivetrainPowerLimitTest, BeybladeBoostsAt80WOnlyWithBufferToSpend) {
     feedback(hardware.yawMotor, 0);
-    // About -8 rad/s of chassis spin: fast enough for power, not torque, to be the limit.
+    // About -8 rad/s of chassis spin: power, not torque, must be the limit.
     for (auto* motor : {&hardware.driveMotor1, &hardware.driveMotor2,
             &hardware.driveMotor3, &hardware.driveMotor4}) feedback(*motor, 5400);
     ASSERT_TRUE(gimbal.isYawMotorOnline());
     game(static_cast<int>(GameType::ROBOMASTER_RMUL_3V3), GameStage::IN_GAME);
     robotLimit(80);
-    // A new drivetrain each time, so no sample inherits the last one's state.
     const auto output = [&](uint8_t joules) {
         buffer(joules);
         subsystems::DrivetrainSubsystem fresh{&drivers, &hardware.driveMotor1,

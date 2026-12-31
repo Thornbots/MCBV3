@@ -3,7 +3,6 @@
 #include <cstdint>
 
 namespace aim {
-// Opt-in DWT evidence, read through a debugger with the normal scheduler running.
 struct CycleTiming {
     uint32_t calls = 0, maximum = 0, over_1ms = 0;
     void record(uint32_t cycles) {

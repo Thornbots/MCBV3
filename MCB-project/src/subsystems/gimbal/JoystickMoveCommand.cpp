@@ -7,13 +7,11 @@ namespace commands {
 void JoystickMoveCommand::initialize() { firstTime = true; }
 
 void JoystickMoveCommand::execute() {
-    // do joystick movement
     executeWith(drivers, gimbal, firstTime, isOffset);
 
-    // do special behavior in the isOffset mode
     float rawControllerPitch = drivers->remote.getChannel(tap::communication::serial::Remote::Channel::RIGHT_VERTICAL);
-    bool recalibrationInput = isOffset && rawControllerPitch < PITCH_RECAL_THRESHOLD;  // point down to recalibrate
-    bool mappingInput = isOffset && rawControllerPitch > PITCH_MAPPING_THRESHOLD;      // point up to start mapping
+    bool recalibrationInput = isOffset && rawControllerPitch < PITCH_RECAL_THRESHOLD;
+    bool mappingInput = isOffset && rawControllerPitch > PITCH_MAPPING_THRESHOLD;
 
     if (recalibrationInput) {
         if (downForRecalTimeout.isStopped()) downForRecalTimeout.restart(RECAL_HOLD_TIME);
@@ -28,7 +26,6 @@ void JoystickMoveCommand::execute() {
     if (mappingInput) {
         if (upForMappingTimeout.isStopped()) upForMappingTimeout.restart(MAPPING_HOLD_TIME);
 #ifdef SENTRY
-        // MappingCommand then takes the gimbal; it owns the save hold.
         if (upForMappingTimeout.execute()) drivers->mapping.requestStart();
 #endif
     } else {
@@ -58,8 +55,7 @@ void JoystickMoveCommand::executeWith(src::Drivers* drivers, GimbalSubsystem* gi
 }
 
 void JoystickMoveCommand::end(bool) {
-    // An unfinished hold must not keep counting while another command has the gimbal. A hold that
-    // already fired stays latched, so a stick still held on return does not fire it again.
+    // A hold that fired stays latched, so a stick still held on return does not fire it again.
     for (auto* hold : {&downForRecalTimeout, &upForMappingTimeout}) {
         if (!hold->isExpired() || hold->execute()) hold->stop();
     }

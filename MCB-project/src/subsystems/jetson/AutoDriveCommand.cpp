@@ -27,7 +27,6 @@ void AutoDriveCommand::execute() {
     if (jetson->updateROS(&goal, &goalVelocity, &expectedPosition)) {
         if (!hasNavGoal || !(goal == targetPosition)) {
             const bool reversing = previousGoal && goal == *previousGoal;
-            // Capture the outgoing leg near the corner before targeting its end.
             if (hasNavGoal && !spinning && !reversing &&
                 (targetPosition - current).magnitude() <= WAYPOINT_HANDOFF_RADIUS) {
                 corner = targetPosition;
@@ -82,8 +81,6 @@ void AutoDriveCommand::execute() {
         const Vector2d direction = leg * (1.0f / length);
         const Vector2d offset = current - *corner;
         const float progress = offset.getX() * direction.getX() + offset.getY() * direction.getY();
-        // Start with a nearby point on the new centreline. Lead grows with
-        // progress up the leg, so the target reaches the endpoint continuously.
         const float targetProgress = CORNER_LOOKAHEAD + 2.0f * std::max(0.0f, progress);
         if (targetProgress < length) {
             driveTarget = *corner + direction * targetProgress;

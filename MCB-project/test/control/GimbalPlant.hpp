@@ -7,22 +7,20 @@
 #include <cstdint>
 #include "SentryParameters.hpp"
 
-// Sentry gimbal on a rocking, spinning chassis, for closed-loop tests of the real
-// controllers. Pitch is down-positive like the encoder, yaw counterclockwise.
-// README.md#control-sim says which numbers are measured, from CAD or fitted.
+// Pitch is positive down like the encoder, yaw counterclockwise. SI units unless noted.
 namespace control_sim {
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kDeg = kPi / 180;
-constexpr double kTick = 0.001;  // firmware control period
+constexpr double kTick = 0.001;  // s
 
 struct PlantParams {
-    // Yaw: M3508 current drive, geared to the yaw link (firmware motor constants).
+    // M3508 with a C620, geared to the yaw link.
     double yawLoadJ = sentry::kYawInertia, yawRotorJ = 0.012;  // kg m^2 at the yaw axis
     double yawStiff = 400, yawStiffDamp = 0.6;   // drive compliance, N m/rad
-    double yawBacklash = 0.5 * kDeg;             // total gap at the yaw axis
+    double yawBacklash = 0.5 * kDeg;             // rad, total
     double yawViscous = 0.12, yawCoulomb = 0.15;
-    double yawLagMs = 1.0;                       // C620 current loop
-    // Pitch: GM6020 voltage drive, 3:1.
+    double yawLagMs = 1.0;
+    // GM6020, 3:1.
     double pitchLoadJ = sentry::kPitchInertia, pitchRotorJ = 0.0025;
     double pitchStiff = 150, pitchStiffDamp = 0.15;
     double pitchBacklash = 0.1 * kDeg;
@@ -32,26 +30,22 @@ struct PlantParams {
     double pitchGravity = sentry::kPitchGravity;   // N m nose-down at zero pitch
     // Integral of y z dm of the pitching mass: yaw acceleration pushes pitch.
     double yawPitchProduct = sentry::kPitchYawProduct;
-    // Yaw link flexing on the chassis, chassis rocking on its suspension.
     double turretJ = 0.06, turretHz = 12, turretZeta = 0.05;
     double chassisJ = 0.5, chassisHz = 3.0, chassisZeta = 0.3;
     double turretYawProduct = 0.004;
-    // Sensors and loop delay.
     double gyroNoise = 0.0035;    // rad/s RMS per sample (0.014 deg/s/rtHz, 116 Hz)
     double gyroHz = 116;
-    double imuMisalign = 0.0;     // rad of yaw rate leaking into the pitch gyro
+    double imuMisalign = 0.0;     // rad between the pitch gyro and its axis
     int canDelay = 1;             // extra ticks from encoder sample to firmware
     int outDelay = 0;             // extra ticks from CAN send to motor output
-    // Rotation from true yaw-link axes to what the firmware is told; 0 is correct,
-    // pi reverses the tilt sign and +-pi/2 swaps pitch with roll.
+    // rad: 0 is correct, pi reverses the tilt sign, +-pi/2 swaps pitch with roll.
     double imuMountError = 0;
-    // Joint angle at power-on and the nose-down stop, rad.
+    // rad; pitchStop is nose-down.
     double pitchStart = 0, pitchStop = 0.35;
-    // Drops backlash, friction, noise and quantisation, for loop margins.
     bool linear = false;
 };
 
-// Deterministic on every standard library, unlike std::normal_distribution.
+// std::normal_distribution differs between standard libraries.
 class Noise {
 public:
     double operator()() {
@@ -93,9 +87,7 @@ public:
         history.fill(history[0]);
     }
 
-    // Counts are what the firmware sends on CAN. chassisRate is the chassis yaw rate;
-    // baseMoment tilts the chassis (N m, nose-down in the barrel's plane); the
-    // recoil torques act on the head.
+    // Counts as sent on CAN. baseMoment is N m, nose-down in the barrel's plane.
     void step(double yawCounts, double pitchCounts, double chassisRate, double baseMoment,
               double recoil = 0, double yawRecoil = 0) {
         yawOut[0] = yawCounts;
@@ -113,7 +105,6 @@ public:
         sample();
     }
 
-    // Encoder feedback as the firmware parses it now.
     Feedback feedback() const { return history[p.canDelay]; }
     Imu imu() const { return imuNow; }
 
@@ -131,7 +122,6 @@ private:
         const double half = width / 2;
         return x > half ? x - half : (x < -half ? x + half : 0);
     }
-    // Elastic-plastic Coulomb friction: sticks, then slides at `limit`.
     static double friction(double& bristle, double rate, double limit, double h) {
         if (limit <= 0) return 0;
         constexpr double kStretch = 5e-4;  // rad before sliding
@@ -141,7 +131,7 @@ private:
 
     void integrate(double yawAmps, double pitchVolts, double chassisRate, double moment,
                    double recoil, double yawRecoil, double h) {
-        // Yaw. The rotor moves against the chassis; the load is the yaw link in the world.
+        // The rotor moves against the chassis; the load is the yaw link in the world.
         chassisYaw += chassisRate * h;
         const double rel = yawRotorRate - chassisRate;
         const double headroom = (24.0 - std::copysign(1.0, yawAmps) * kYawBackEmf * rel) / kYawOhm;
@@ -157,7 +147,6 @@ private:
         yawRotor += yawRotorRate * h;
         yawLoad += yawLoadRate * h;
 
-        // Pitch, chained chassis -> yaw link -> head.
         const double joint = pitchRotorRate - turretRate;
         pitchCurrent += ((pitchVolts - kPitchBackEmf * joint) / kPitchOhm - pitchCurrent) *
                         std::min(1.0, h / (p.pitchLagMs * 1e-3));

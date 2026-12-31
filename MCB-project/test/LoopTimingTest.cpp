@@ -54,7 +54,6 @@ protected:
         drivers->recal.setIsDoneCalibrating();
         control->initialize();
 
-        // Put referee into IN_GAME with an active sentry robot status.
         tap::communication::serial::RefSerial::ReceivedSerialMessage game{};
         std::fill(std::begin(game.data), std::end(game.data), 0);
         game.messageType = tap::communication::serial::RefSerial::REF_MESSAGE_TYPE_GAME_STATUS;
@@ -129,7 +128,7 @@ protected:
 };
 
 TEST_F(LoopTimingTest, Every1kHzCycleCompletesWithinOneMillisecond) {
-    // DBUS remote frame selecting auto-drive (right switch up) and auto-fire (left switch up).
+    // Right switch up (auto-drive), left switch up (auto-fire).
     const uint8_t switches = 8 | (1 << 4) | (1 << 6);
     const uint8_t remote[18] = {0, 4, 32, 0, 1, switches, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4};
     const uint8_t motorFeedback[8] = {0x10, 0x00, 0x01, 0x00, 0x00, 0x10, 30, 0};
@@ -138,7 +137,6 @@ TEST_F(LoopTimingTest, Every1kHzCycleCompletesWithinOneMillisecond) {
     std::vector<double> cycleUs;
     cycleUs.reserve(kNumCycles);
 
-    // Connect the controller before the timed loop so auto-drive and auto-fire triggers are active.
     hosted::queueUart(tap::communication::serial::Uart::Uart3, remote, sizeof(remote));
     drivers->remote.read();
     ASSERT_TRUE(drivers->remote.isConnected());

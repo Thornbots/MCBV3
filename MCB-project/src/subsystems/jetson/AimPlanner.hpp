@@ -28,7 +28,7 @@ struct TargetInput {
     std::array<float, 2> radius{}, z_offset{};
     float state_age_s = 0, detection_age_s = 0;
     uint32_t track_id = 0;
-    float confidence = 0;  // diagnostic only
+    float confidence = 0;
     bool valid = false, clear = false;
 };
 
@@ -39,7 +39,7 @@ Panel panel_at(const TargetInput& in, int k, float time);
 bool usable(const TargetInput& in);
 inline bool inside_panel(float width, float height) { return std::abs(width) <= 0.0675f && std::abs(height) <= 0.0625f; }
 
-// World yaw, positive-down pitch, and physical angular rates in those frames.
+// World yaw and positive-down pitch, rad and rad/s.
 struct GimbalMotion {
     float yaw = 0, pitch = 0, yaw_rate = 0, pitch_rate = 0;
 };
@@ -55,7 +55,6 @@ struct Impact {
     bool inside;
 };
 
-// Current-measurement gate; no cached or latched firing permission.
 std::optional<Impact> predict_impact(const TargetInput& in, const Plan& plan, const Vec3& pivot_now, const Vec3& shooter_vel, const GimbalMotion& measured, const AimTuning& tuning);
 bool shot_window(const TargetInput& in, int panel, float flight_time, const Vec3& pivot_now, const Vec3& shooter_vel, bool spinning, const AimTuning& tuning);
 
@@ -75,7 +74,6 @@ private:
     std::optional<float> held_panel_yaw_, pitch_seed_, time_seed_;
 };
 
-// Shared board/stand-in lifecycle and 1 ms control seam. No queued shot survives a tick.
 class AimControl {
 public:
     enum class State { WAITING, TRACKING };
@@ -87,7 +85,6 @@ public:
     State state() const { return state_; }
     bool replanned() const { return replanned_; }
     const AimTuning& tuning() const { return planner_.tuning(); }
-    // Replaces the tuning (e.g. a new measured muzzle speed); the next tick replans.
     void set_tuning(const AimTuning& tuning) { planner_.set_tuning(tuning); dirty_ = true; }
 
 private:
@@ -97,7 +94,7 @@ private:
     TargetInput held_{};
     Plan solved_{};
     uint32_t received_ms_ = 0, solved_ms_ = 0;
-    std::optional<uint32_t> jump_ms_;  // last chase-mode aim jump past jump_hold_m
+    std::optional<uint32_t> jump_ms_;
     bool dirty_ = false, replanned_ = false;
 };
 }  // namespace aim

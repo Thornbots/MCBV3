@@ -12,10 +12,6 @@ public:
 
     int countNeedRedrawn() final { return needsRedrawn(); }
 
-    /*
-     * Inheriting simple objects should keep track of what they drew
-     * previously with, and compare that to what they want to be drawn with
-     * */
     virtual bool needsRedrawn() = 0;
 
     GraphicsObject* getNext() final {
@@ -27,7 +23,7 @@ public:
     }
 
     int size() final {
-        return 1;  // container of one object
+        return 1;
     }
 
     virtual void finishConfigGraphicData(RefSerialData::Tx::GraphicData* graphicData) = 0;
@@ -37,8 +33,7 @@ public:
             graphicData,
             graphicNameArray,
             getNextOperation(),
-            layer<0 ? 0 : layer, //UISubsystem::getUnusedLayer might return -1 when there aren't any unused layers,
-            // if someone doesn't check if it did this protects trying to send -1 to the server
+            layer<0 ? 0 : layer, // getUnusedLayer() may return -1
             color);
         wasHidden = isHidden;
         prevLayer = layer;
@@ -49,14 +44,14 @@ public:
 
     void layerHasBeenCleared(int8_t clearedLayer) final {
         if(clearedLayer==layer)
-            wasHidden = true; //was deleted, doesn't set if I want to be hidden or not
+            wasHidden = true;
     }
 
     void allLayersCleared() final {
-        wasHidden = true; //was deleted, doesn't set if I want to be hidden or not
+        wasHidden = true;
     }
 
-    RefSerialData::Tx::GraphicColor color;  // can set this directly, will appear next time drawn
+    RefSerialData::Tx::GraphicColor color;
 
     void hide() final {
         isHidden = true;

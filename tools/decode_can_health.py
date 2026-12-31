@@ -4,17 +4,11 @@
 import argparse
 import struct
 
-# Standard 11-bit ID, 8-byte data frame incl. IFS: unstuffed / worst-case stuffed bits.
-FRAME_BITS = (111, 135)
+FRAME_BITS = (111, 135)  # 8-byte standard frame with IFS: unstuffed, worst-case stuffed
 BITRATE = 1_000_000
 
 
 def decode(data, command_frames=None):
-    """Reject unrelated DEBUG layouts; return printable per-window indicators.
-
-    command_frames: optional (CAN1, CAN2) command frames sent per ready cycle;
-    enables a lower-bound load estimate (counted motor frames only).
-    """
     if len(data) != 103 or data[0] != 1:
         raise ValueError('expected CAN health v1 (103 bytes)')
     sequence, milliseconds, cycles = struct.unpack_from('<III', data, 1)
@@ -49,7 +43,6 @@ def decode(data, command_frames=None):
 
 
 def command_frames(text):
-    """Parse 'CAN1,CAN2' non-negative per-cycle command frame counts."""
     try:
         counts = tuple(int(part) for part in text.split(','))
     except ValueError:
@@ -60,7 +53,6 @@ def command_frames(text):
 
 
 def bag_payloads(path, topic):
-    """Use the installed bridge message type and rosbag2 storage autodetection."""
     import rosbag2_py
     from dji_serial_bridge.msg import DebugBlob
     from rclpy.serialization import deserialize_message
@@ -93,7 +85,7 @@ def main():
             try:
                 print(decode(payload, args.command_frames))
             except ValueError:
-                continue  # DEBUG may also contain unrelated producers' blobs.
+                continue  # another producer's DEBUG blob
 
 
 if __name__ == '__main__':

@@ -34,10 +34,10 @@ public:
 private:
     DrivetrainSubsystem* drivetrain;
 
-    static constexpr uint16_t CENTER_X = 1393;   // pixels, specific to line up with fire rate and projectile allowance
-    static constexpr uint16_t POSITION_Y = 620;  // pixels, to be above fire rate and projectile allowance
-    static constexpr uint16_t HEIGHT = 20;       // pixels
-    static constexpr uint16_t THICKNESS = 2;     // pixels
+    static constexpr uint16_t CENTER_X = 1393;
+    static constexpr uint16_t POSITION_Y = 620;
+    static constexpr uint16_t HEIGHT = 20;
+    static constexpr uint16_t THICKNESS = 2;
 
     IntegerGraphic number;
 };

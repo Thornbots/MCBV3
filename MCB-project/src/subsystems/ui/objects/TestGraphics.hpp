@@ -14,8 +14,6 @@ public:
         bounds3Before.color = UISubsystem::Color::PINK;
 
         int1.outputRect(&bounds1After);
-        // string2.outputRect(&bounds2After);
-        // float3.outputRect(&bounds3After);
         
         addGraphicsObject(&arc1);
 
@@ -24,18 +22,16 @@ public:
         addGraphicsObject(&rect1);
         addGraphicsObject(&rect3);
         addGraphicsObject(&bounds2Before);
-        // addGraphicsObject(&string2);       // should appear before any of the ones before (assuming TestGraphics is first in its container)
-        addGraphicsObject(&bounds2After);  // seventh object
+        addGraphicsObject(&bounds2After);
 
         addGraphicsObject(&bounds1Before);
-        addGraphicsObject(&int1);  // should appear with the other ones
+        addGraphicsObject(&int1);
         addGraphicsObject(&bounds1After);
 
-        addGraphicsObject(&arc2); // this one updates
+        addGraphicsObject(&arc2);
 
         addGraphicsObject(&bounds3Before);
-        // addGraphicsObject(&float3);  // should appear with the other ones
-        addGraphicsObject(&bounds3After);// seventh object
+        addGraphicsObject(&bounds3After);
 
         addGraphicsObject(&circ1); 
         addGraphicsObject(&circ2); 
@@ -64,11 +60,9 @@ private:
     UnfilledRectangle bounds1After{UISubsystem::Color::GREEN, 100, 550, 100, 100, 1};
 
     UnfilledRectangle bounds2Before{UISubsystem::Color::ORANGE, 500, 550, 100, 100, 1};
-    // StringGraphic string2{"Test", &bounds2Before};
     UnfilledRectangle bounds2After{UISubsystem::Color::PURPLISH_RED, 500, 550, 100, 100, 1};
 
     UnfilledRectangle bounds3Before{UISubsystem::Color::ORANGE, 1100, 550, 100, 100, 1};
-    // FloatGraphic float3{8.12345f, &bounds3Before};
     UnfilledRectangle bounds3After{UISubsystem::Color::PURPLISH_RED, 1100, 550, 100, 100, 1};
 
     UnfilledCircle circ1{UISubsystem::Color::CYAN, 1800, 300, 25, 1};

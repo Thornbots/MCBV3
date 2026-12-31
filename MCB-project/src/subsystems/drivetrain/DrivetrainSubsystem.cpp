@@ -18,7 +18,6 @@ float calculateCurrent(float time) {
     } else if (time < SAT_SECONDS) {
         return MAX_CURRENT * 4;
     } else if (time < SAT_SECONDS + RAMP_TIME) {
-        // Linearly decrease from MAX_CURRENT to 0
         float progress = (time - SAT_SECONDS) / RAMP_TIME;
         return MAX_CURRENT * (1.0 - progress);
     } else if (time < 2 * SAT_SECONDS + RAMP_TIME) {
@@ -26,11 +25,10 @@ float calculateCurrent(float time) {
     } else if (time < 3 * SAT_SECONDS + RAMP_TIME) {
         return -MAX_CURRENT * 4;
     } else if (time < 3 * SAT_SECONDS + 2 * RAMP_TIME) {
-        // Linearly increase from -MAX_CURRENT to 0
         float progress = (time - (3 * SAT_SECONDS + RAMP_TIME)) / RAMP_TIME;
         return -MAX_CURRENT * (1.0 - progress);
     } else {
-        return 0.0;  // Stay at 0 after the full cycle
+        return 0.0;
     }
 }
 #endif
@@ -49,14 +47,13 @@ void DrivetrainSubsystem::initialize() {
     for (tap::motor::DjiMotor* m : motorArray) m->initialize();
 }
 
-// guaranteed to be called
 void DrivetrainSubsystem::refresh() {
     imuAngle = drivers->bmi088.getYaw() - PI;
 
     updatePowerLimit();
 
     for (int i = 0; i < 4; i++) {
-        motorVel[i] = motorArray[i]->getEncoder()->getVelocity();  // in rad/s
+        motorVel[i] = motorArray[i]->getEncoder()->getVelocity();  // rad/s
     }
     angularVel = controller.estVelWorld.getRotation();
 }
@@ -128,7 +125,6 @@ void DrivetrainSubsystem::setTargetPosition([[maybe_unused]] Vector2d targetPosi
     }
 }
 
-// fix function
 void DrivetrainSubsystem::stopMotors() {
 #ifdef MCB_HOSTED
     controller.hostedTargetVelocity = Pose2d{};

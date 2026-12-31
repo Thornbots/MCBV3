@@ -15,25 +15,22 @@
 #include "subsystems/gimbal/controllers/YawController.hpp"
 #include "util/BaseTilt.hpp"
 
-// The firmware's sentry gimbal loop around GimbalPlant. The controllers and BaseTilt
-// are the shipped sources; this file repeats only GimbalSubsystem's wiring, and
-// GimbalLoopWiringTest checks that against the real GimbalSubsystem.
+// Copies GimbalSubsystem's wiring; GimbalLoopWiringTest checks it against the real one.
 namespace control_sim {
 
 struct LoopConfig {
     subsystems::YawTuning yaw{};
     subsystems::PitchTuning pitch{};
-    bool holdsWorld = PITCH_HOLDS_WORLD;  // chicken mode
+    bool holdsWorld = PITCH_HOLDS_WORLD;
     BaseTiltTuning tilt = BASE_TILT;
     float recordedTiltHz = 0;             // if set, RecordedTilt with this low-pass instead
 };
 
-// Setpoint and disturbances for one tick.
 struct Drive {
-    double pitch = 0.05, pitchRate = 0;  // world, down positive (PATROL_PITCH)
+    double pitch = 0.05, pitchRate = 0;  // world, positive down
     double yaw = 0, yawRate = 0;
     double chassisRate = 0, baseMoment = 0, recoil = 0, yawRecoil = 0;
-    double yawInject = 0, pitchInject = 0;  // counts added at the motor, for margins
+    double yawInject = 0, pitchInject = 0;  // counts at the motor
 };
 
 class GimbalFirmware {
@@ -43,13 +40,13 @@ public:
           tilt(IMU_BARREL_FORWARD, PITCH_UP_SIGN, config.tilt),
           recorded(IMU_BARREL_FORWARD, PITCH_UP_SIGN, config.tilt.tauS, config.recordedTiltHz) {}
 
-    // One scheduler tick: refresh() sends the last tick's result, then the command runs.
+    // refresh() sends the last tick's result, then the command runs.
     void tick(const Feedback& f, const Imu& imu, const Drive& drive) {
         c.recordedTiltHz > 0 ? advance(recorded, imu, drive, f) : advance(tilt, imu, drive, f);
     }
 
     int yawOut = 0, pitchOut = 0;
-    double posePitch = 0;  // what POSE reports as head_pitch
+    double posePitch = 0;
 
 private:
     template <typename Tilt>
@@ -84,9 +81,9 @@ private:
 
 struct Trace {
     std::vector<double> yaw, pitch, posePitch, turret;     // world, deg
-    std::vector<double> yawError, pitchError;              // setpoint - world, deg
-    std::vector<double> yawAmps, pitchVolts;               // commanded
-    std::vector<double> yawCommand, pitchCommand;          // controller output, counts
+    std::vector<double> yawError, pitchError;              // deg
+    std::vector<double> yawAmps, pitchVolts;
+    std::vector<double> yawCommand, pitchCommand;          // counts
     std::size_t size() const { return yaw.size(); }
 };
 

@@ -6,7 +6,6 @@
 #include <cstdint>
 
 namespace src {
-// Cooperative main-loop counters; the wire layout is owned by README's debug section.
 class CanBusHealth {
 public:
     using Payload = std::array<uint8_t, 103>;
@@ -35,7 +34,7 @@ public:
         put32(cycles);
         for (size_t bus = 0; bus < buses.size(); ++bus) {
             put32(buses[bus].skipped);
-            put32(0); // sendMessage failures are not exposed by Taproot; validity bit stays clear.
+            put32(0); // sendMessage failures: Taproot does not expose them, so the validity bit stays clear
             for (auto count : buses[bus].feedback) put32(count);
             put32(esr[bus]);
             result[offset++] = esrValid ? 1 : 0;

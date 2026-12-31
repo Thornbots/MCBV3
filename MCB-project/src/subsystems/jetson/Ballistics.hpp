@@ -4,7 +4,7 @@
 #include <optional>
 
 namespace aim {
-// Pivot-relative forward/up bore offsets, positive-down pitch and horizontal drag.
+// Bore offsets are m from the pitch pivot; pitch is positive down.
 struct BallisticModel {
     float speed = 23.0f;
     float drag = 0.02f;
@@ -49,7 +49,7 @@ inline std::optional<BallisticSolution> solve_ballistic(float range, float heigh
     const float v2 = m.speed * m.speed;
     const float disc = v2 * v2 - m.gravity * (m.gravity * range * range + 2 * height * v2);
     if (!(range > 0 && disc >= 0)) return std::nullopt;
-    // Rationalized low arc avoids subtracting nearly equal squares near zero height.
+    // Rationalized low arc: avoids subtracting nearly equal squares near zero height.
     float p = seed ? *seed : -std::atan2(m.gravity * range * range + 2 * height * v2, range * (v2 + std::sqrt(disc))) - m.bias;
     for (unsigned i = 0; i <= 3; ++i) {
         const auto h = ballistic_height(range, p, m);

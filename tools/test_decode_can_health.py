@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Host-only regression tests for the CAN health payload decoder."""
 import struct
 import unittest
 

@@ -8,7 +8,6 @@
 #if defined(odo_sysid)
 #include <random>
 
-// Read these over SWD while the motor shakes. README.md#system-identification
 inline int voltageOdo = 0;
 inline float velocityOdo = 0;
 #endif
@@ -19,7 +18,7 @@ class I2cOdometry : public OdometryUnit
     public:
         src::Drivers* drivers;
         tap::motor::DjiMotor* odoMotor;
-        subsystems::OdoController odoController;  // default constructor
+        subsystems::OdoController odoController;
 
 
         float odoMotorVoltage, driveTrainEncoder, odoEncoderCache, driveTrainAngularVelocity, odoAngleRelativeWorld, odoAngularVelocity;
@@ -49,9 +48,7 @@ class I2cOdometry : public OdometryUnit
 
 
 
-        // gets the actual encoder value x. doesn't change after relocalize
         float getRawX(){ return drivers->i2c.odom.getX(); }
-        // gets the actual encoder value y. doesn't change after relocalize
         float getRawY(){ return drivers->i2c.odom.getY(); }
 
 

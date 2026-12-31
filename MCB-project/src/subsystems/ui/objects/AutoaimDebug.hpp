@@ -21,20 +21,19 @@ public:
     }
 
     void update(commands::AutoAimAndFireCommand* aaafc) {
-        // Errors are measured minus requested, in radians; yaw uses the IMU boot frame.
+        // Measured minus requested, rad.
         yawdiff._float = std::remainder(gimbal->getYawAngleRelativeWorld() - aaafc->targetYaw, 2 * PI);
         pitchdiff._float = gimbal->getAimPitch() - aaafc->targetPitch;
         const bool haveAim = aaafc->getIsScheduled() && aaafc->targeting;
         pitchdiff.setHidden(!haveAim);
         yawdiff.setHidden(!haveAim);
 
-        // Height indicator at 100 pixels/metre, not a camera projection.
+        // 100 pixels per metre of height, not a camera projection.
         point.cx = UISubsystem::HALF_SCREEN_WIDTH;
         const float y = UISubsystem::HALF_SCREEN_HEIGHT + aaafc->deltaZ * 100.0f;
         point.cy = std::isfinite(y)
             ? static_cast<uint16_t>(std::clamp(y, static_cast<float>(point.r), static_cast<float>(UISubsystem::SCREEN_HEIGHT - point.r)))
             : UISubsystem::HALF_SCREEN_HEIGHT;
-        // Allow several UI batches; this still does not acknowledge client receipt.
         point.setHidden(!aaafc->getIsScheduled() || !aaafc->everRequestedFire || !std::isfinite(y) ||
                         tap::arch::clock::getTimeMilliseconds() - aaafc->lastFireRequestMs > 500);
     }

@@ -24,7 +24,7 @@ Machine inState(State state) {
 }
 constexpr State states[] = {State::Main, State::Setup, State::Ready, State::Mapping, State::Done};
 
-// Jetson ACKs every odd frame; its sliding quiet window gates only work.
+// The Jetson ACKs every odd frame; its quiet window gates only the work.
 struct JetsonPeer {
     std::array<int, 2> work{};
     std::array<int64_t, 2> lastReceive{-10000, -10000};
@@ -125,7 +125,7 @@ TEST(MappingMachineTest, CloseDistinctSavesAreAckedButJetsonSuppressesWorkUntilQ
         EXPECT_FALSE(machine.hasPendingPing());
         EXPECT_EQ(machine.getState(), State::Mapping);
     }
-    EXPECT_EQ(saves, 6);  // Three requests and their final legs, with no retry loop.
+    EXPECT_EQ(saves, 6);
     EXPECT_EQ(jetson.work[1], 2);
 }
 
@@ -210,7 +210,7 @@ TEST(MappingMachineTest, OddRetriesWaitHalfSecondFromSuccessfulSendAndCompleteOn
     auto send = [&](uint8_t n) { sent.push_back(n); return true; };
     machine.tick(0, [](uint8_t) { return false; });
     EXPECT_TRUE(machine.hasPendingPing());
-    machine.receivePing(1, 1);  // Unsolicited ACK before any accepted send.
+    machine.receivePing(1, 1);
     machine.tick(50, send);
     machine.tick(549, send);
     EXPECT_EQ(sent.size(), 1u);
@@ -239,27 +239,27 @@ TEST(MappingMachineTest, DoneToMappingCancelsEveryKindOfPendingSaveWork) {
         for (int i = 0; i < 3; ++i) machine.tick(0, [](uint8_t) { return true; });
         if (pending == 3) {
             machine.receivePing(4, 1);
-            machine.requestSave();  // Queue incomplete save before the final save.
+            machine.requestSave();
             machine.receivePing(2, 1);
         }
         machine.requestSave();
         ASSERT_EQ(machine.getState(), State::Done);
         if (pending == 1 || pending == 2) machine.tick(10, [](uint8_t) { return true; });
-        if (pending == 2) machine.receivePing(3, 11);  // Final echo is still pending.
+        if (pending == 2) machine.receivePing(3, 11);
         machine.receivePing(4, 12);
         ASSERT_EQ(machine.getState(), State::Mapping);
         EXPECT_TRUE(machine.canDrive());
         std::vector<uint8_t> sent;
         auto send = [&](uint8_t n) { sent.push_back(n); return true; };
         machine.tick(12, [](uint8_t) { return false; });
-        machine.receivePing(3, 13);  // Late save ACK must not resurrect the transaction.
+        machine.receivePing(3, 13);
         for (uint32_t now = 13; now < 2000; ++now) machine.tick(now, send);
         EXPECT_EQ(std::count(sent.begin(), sent.end(), 3), 0);
         EXPECT_GE(std::count(sent.begin(), sent.end(), 4), 1);
         EXPECT_FALSE(machine.hasPendingPing());
         machine.requestSave();
         machine.tick(2000, send);
-        EXPECT_EQ(sent.back(), 3);  // A new operator save still works.
+        EXPECT_EQ(sent.back(), 3);
     }
 }
 
@@ -274,7 +274,7 @@ TEST(MappingMachineTest, FailInSetupCancelsUnsentOrAwaitingStartAndStopsRetries)
         EXPECT_FALSE(machine.readyBeep(1));
         machine.tick(1, [](uint8_t) { return false; });
         EXPECT_TRUE(machine.hasPendingPing());
-        machine.receivePing(1, 2);  // Late start ACK is no longer awaited.
+        machine.receivePing(1, 2);
         machine.receivePing(6, 2);
         std::vector<uint8_t> sent;
         for (uint32_t now = 2; now < 2000; ++now)
@@ -377,7 +377,6 @@ TEST(MappingMachineTest, OdomFaultLatchesFromEveryActiveStateAndCancelsTransacti
             m.tick(t, [&](uint8_t n) { ++counts[n]; return true; });
         EXPECT_EQ(m.getState(), State::OdomFault);
         EXPECT_EQ(counts[0] + counts[1] + counts[3], 0U);
-        // Every received even request is echoed, including those queued before fault.
         EXPECT_GE(counts[2], 1U);
         EXPECT_GE(counts[4], 1U);
         EXPECT_EQ(counts[6], 1U);

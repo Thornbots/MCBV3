@@ -13,7 +13,6 @@ using namespace tap::can;
 
 namespace robots
 {
-//class for standard robot. This has hardware and subsystems that are robot specific. This means we can have multiple StandardControl for different control schemes
 class InfantryHardware
 {
 public:
@@ -21,14 +20,12 @@ public:
         drivers->i2c.encoder.setAngleInvertedTrue();
     }
 
-    //drivers
     src::Drivers* drivers;
     Servo servo{drivers, tap::gpio::Pwm::C1,
-        0.3f, //open position, larger is counterclockwise
-        0.193f, //close position, smaller is clockwise
+        0.3f, // open; larger is counterclockwise
+        0.193f, // closed
         0.01f};
 
-    //motors
     src::TelemetryDjiMotor flywheelMotor1{drivers, MotorId::MOTOR3, CanBus::CAN_BUS2, false, "Top Flywheel"};
     src::TelemetryDjiMotor flywheelMotor2{drivers, MotorId::MOTOR2, CanBus::CAN_BUS2, true, "Bottom Flywheel"};
 
@@ -45,4 +42,4 @@ public:
 
 };
 
-}  // namespace ThornBots
+}  // namespace robots

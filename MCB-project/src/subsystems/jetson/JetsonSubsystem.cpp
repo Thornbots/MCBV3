@@ -41,7 +41,6 @@ void JetsonSubsystem::receiveTarget(const uint8_t* bytes, uint16_t length, uint3
 
 void JetsonSubsystem::initialize() {
     drivers->commandScheduler.registerSubsystem(this);
-    // comm.initialize();
 }
 bool JetsonSubsystem::sendDebug(const uint8_t* data, size_t length) {
     if (length > debugPayload.size() || (length != 0 && data == nullptr) || debugPending)
@@ -56,11 +55,11 @@ void JetsonSubsystem::serviceDebug() {
     if (!debugPending || !drivers->uart.isWireIdle()) return;
     const uint32_t now = tap::arch::clock::getTimeMilliseconds();
     const int32_t remainingMs = static_cast<int32_t>(nextTelemetryMs - now);
-    // Drain DEBUG and the delayed telemetry before a second deadline; 1 ms service each.
+    // Both frames must fit before the second deadline, with 1 ms of service each.
     const uint32_t requiredUs = UARTCommunication::wireTimeUs(debugLength + 9U) +
                                 UARTCommunication::wireTimeUs(sizeof(Pose) + 9U) + 2000U;
     if (remainingMs <= 0 || requiredUs > (static_cast<uint32_t>(remainingMs) + 10U) * 1000U) return;
-    // Charge even a partial/failed write; never retry a partial frame or build backlog.
+    // Charge even a failed write; never retry a partial frame.
     drivers->uart.sendMsg(debugPayload.data(), DEBUG, debugLength);
     debugPending = false;
 }
@@ -74,7 +73,7 @@ void JetsonSubsystem::serviceMappingPing() {
 
 void JetsonSubsystem::refresh() {
     const uint32_t now = tap::arch::clock::getTimeMilliseconds();
-    // Calibration suspends scheduler refreshes. Resume with fresh samples, not a backlog.
+    // After a gap in scheduler refreshes, resume with fresh samples, not a backlog.
     if (static_cast<uint32_t>(now - lastRefreshMs) > 100U) {
         nextTelemetryMs = now + 10U;
         messageCount = 0;
@@ -109,14 +108,13 @@ void JetsonSubsystem::refresh() {
         messageCount++;
         bool sent = false;
 
-        // 9 poses, 1 ref sys msg
         if (messageCount < 10 && odo != nullptr) {
             Pose p{
                 odo->getAimX(),
                 odo->getAimY(),
                 odo->getXVel(),
                 odo->getYVel(),
-                gimbal->getAimPitch(),  // aim frame, base tilt included
+                gimbal->getAimPitch(),
                 std::fmod(gimbal->getCurrentImuYaw() + odo->getStartYaw(), 2 * PI),  // field yaw
 #if defined(SENTRY)
                 drivers->i2c.odom.isFresh(tap::arch::clock::getTimeMilliseconds(), src::POD_STALE_MS)
@@ -127,25 +125,24 @@ void JetsonSubsystem::refresh() {
             };
             sent = sendMsg(&p);
         } else if (messageCount < 10) {
-            // No odometry (hero, standard): the chassis stays at (0, 0) so the
-            // Jetson still gets gimbal angles and an odom frame to aim in.
+            // No odometry: report (0, 0), so the Jetson still gets gimbal angles.
             Pose p{
                 0.0f,
                 0.0f,
                 0.0f,
                 0.0f,
-                gimbal->getAimPitch(),  // world aim pitch, as on the sentry
+                gimbal->getAimPitch(),
                 std::fmod(gimbal->getCurrentImuYaw() + odo::BOOT_YAW, 2 * PI),
-                OdomStatus::ODOM_I2C_DEAD};  // protocol code 2: x/y/vel have no source
+                OdomStatus::ODOM_I2C_DEAD};  // x, y and velocity have no source
             sent = sendMsg(&p);
-        } else {  // if(drivers->refSerial.getRefSerialReceivingData()) {
+        } else {
             const float chassisWorldYaw = drivers->bmi088.getYaw() - gimbal->getYawEncoderValue();
             const float deltaAngleGotHitIn = drivers->hitTracker.getAngleForRefSys(chassisWorldYaw);
             RefSys r{
                 (uint8_t)drivers->refWrapper.getGameStage(),
                 (uint16_t)drivers->refWrapper.getStageTime(),
                 drivers->refWrapper.getCurrentHp(),
-                drivers->refWrapper.getRedTeamId(),  // blue hero is 101, we want to send 1
+                drivers->refWrapper.getRedTeamId(),  // blue IDs are red + 100
                 deltaAngleGotHitIn,
                 (uint8_t) (drivers->refWrapper.isBlue() << 7 | 
                 drivers->refWrapper.isHealing() << 6 |
@@ -155,7 +152,6 @@ void JetsonSubsystem::refresh() {
                 drivers->refWrapper.opponentHasCenter() << 2 |
                 drivers->refWrapper.chassisHasPower() << 1 |
                 drivers->refWrapper.gimbalHasPower())};
-            // needToSendRefData = !
             sent = sendMsg(&r);
             if (sent) drivers->hitTracker.consumeReportedHit();
         }
@@ -174,7 +170,6 @@ void JetsonSubsystem::checkApplyRelocalize() {
     }
 }
 
-// TODO: ros-driven navigation is going likely going to change a lot
 bool JetsonSubsystem::updateROS(Vector2d* targetPosition, Vector2d* targetVelocity, Vector2d*) {
     NavGoal navGoal;
     if (!navGoalMailbox.takeFresh(&navGoal, tap::arch::clock::getTimeMilliseconds(), NAV_GOAL_MAX_AGE_MS)) return false;
@@ -185,7 +180,6 @@ bool JetsonSubsystem::updateROS(Vector2d* targetPosition, Vector2d* targetVeloci
     return true;
 }
 
-// Updates the contents of cvTarget and returns true if there was a new message, false if there wasn't a new message.
 bool JetsonSubsystem::getCvTarget(CvTarget* cvTarget) {
     return cvTargetMailbox.takeFresh(cvTarget, tap::arch::clock::getTimeMilliseconds(), CV_TARGET_MAX_AGE_MS);
 }

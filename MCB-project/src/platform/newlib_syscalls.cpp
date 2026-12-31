@@ -5,8 +5,6 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
-// The board has no POSIX files, processes, or entropy source.
-// Hardware I/O uses Taproot directly; unsupported libc calls must report failure.
 namespace {
 int unsupported() {
     errno = ENOSYS;

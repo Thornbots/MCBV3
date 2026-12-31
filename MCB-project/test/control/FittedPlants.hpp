@@ -3,12 +3,10 @@
 #include "RobotData.hpp"
 
 namespace control_sim {
-// Plants that reproduce what the sentry did (RobotData.hpp): 24 spread over the 118 that
-// `tools/test_control_sim.sh fit 11 400000 1500000` finds. Columns, in PlantParams units
-// with backlash in degrees: yaw load J, light/loaded hopper J ratio, rotor J, stiffness,
-// damping, backlash, Coulomb, lag ms, output delay ms, gyro Hz; pitch load J, rotor J,
-// stiffness, damping, backlash, Coulomb, lag ms, volt scale, gravity, yaw product;
-// turret J, Hz, zeta, yaw product; IMU misalignment; chassis Hz.
+// Columns in PlantParams units, backlash in degrees: yaw load J, light/loaded hopper J ratio,
+// rotor J, stiffness, damping, backlash, Coulomb, lag ms, output delay ms, gyro Hz; pitch
+// load J, rotor J, stiffness, damping, backlash, Coulomb, lag ms, volt scale, gravity, yaw
+// product; turret J, Hz, zeta, yaw product; IMU misalignment; chassis Hz.
 constexpr Row kFitted[] = {
     Row{0.03946, 0.5776, 0.02151, 104.7, 1.4, 2.7, 0.1531, 3.927, 1, 74.68, 0.009028, 0.0007365, 44.19, 0.4592, 0.5731, 0.08163, 3.65, 0.8071, 0.4174, -0.003676, 0.03314, 16.96, 0.1519, 0.0003763, -0.09827, 2.266},
     Row{0.05531, 0.5718, 0.04221, 273.4, 1.472, 2.275, 0.4899, 2.848, 6, 109, 0.005992, 0.001583, 15.96, 0.3785, 1.22, 0.2933, 3.735, 0.8037, 0.2516, -0.005349, 0.1127, 7.348, 0.02179, 0.0188, -0.0846, 3.485},

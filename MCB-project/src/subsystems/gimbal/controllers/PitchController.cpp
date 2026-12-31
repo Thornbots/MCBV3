@@ -18,32 +18,28 @@ float PitchController::calculate(float currentPos, float currentVelo, float targ
 float PitchController::calculateWithRate(float currentPos, float currentVelo, float targetPos,
                                         float targetRate, float deltaT)
 {
-    float positionError = std::fmod(targetPos - currentPos + pitchPi, 2 * pitchPi) - pitchPi;  // wrap to [-PI, PI]
+    float positionError = std::fmod(targetPos - currentPos + pitchPi, 2 * pitchPi) - pitchPi;
     
     float targetVelo = gains.kp * positionError + targetRate;
 
-    // model based motion profile
     float maxVelocity = std::min(VELO_MAX, pastTargetVelo + ACCEL_MAX * deltaT);
     float minVelocity = std::max(-VELO_MAX, pastTargetVelo - ACCEL_MAX * deltaT);
     targetVelo = std::clamp(targetVelo, minVelocity, maxVelocity);
 
-    // velocity controller
     float velocityError = targetVelo - currentVelo;
     pastTargetVelo = targetVelo;
 
-    // integral velocity controller
     if (std::abs(pastOutput) < INT_THRESH || velocityError * buildup < 0)
-    {  // saturation detection
+    {
         if (velocityError * buildup < 0)
-        {                               // overshooting
-            buildup *= (1 - TAKEBACK);  // take back not quite half
+        {
+            buildup *= (1 - TAKEBACK);
         }
         else
         {
-            buildup += velocityError * deltaT;  // integrate normally
+            buildup += velocityError * deltaT;
         }
     }
-    // calculation for setting target current aka velocity controller
     float targetCurrent = gains.kstatic * signum(targetVelo) + gains.kf + gains.kpv * velocityError + gains.kiv * buildup;
 
     pastOutput = RA * targetCurrent + KV * targetVelo;

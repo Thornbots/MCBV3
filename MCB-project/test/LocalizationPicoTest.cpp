@@ -19,7 +19,6 @@ struct PicoMaster {
         active = transaction;
         return true;
     }
-    // Mirrors I2CCommunication::refresh(): detach the active client, then reinitialize.
     static void reset() {
         if (active) active->detaching(modm::I2c::DetachCause::ErrorCondition);
         active = nullptr;
@@ -43,8 +42,6 @@ protected:
         PicoMaster::accept = true;
     }
     void TearDown() override { PicoMaster::active = nullptr; }
-    // Each call is one read that completes at `now`; a read the previous call left
-    // outstanding is detached first, as I2CCommunication::refresh() would do.
     void succeedAt(uint32_t now) {
         hosted::timeMs = now;
         PicoMaster::reset();
@@ -57,7 +54,7 @@ protected:
         return pico.isFresh(now, STALE_MS) ? subsystems::ODOM_PODS : subsystems::ODOM_I2C_DEAD;
     }
     static constexpr uint32_t TIMEOUT_MS = communication::PICO_READ_TIMEOUT_MS;
-    static constexpr uint32_t STALE_MS = 500;  // JetsonSubsystem::POD_STALE_MS
+    static constexpr uint32_t STALE_MS = 500;
 };
 TEST_F(PicoFreshnessTest, NoSuccessReportsDeadIncludingHungFirstRead) {
     EXPECT_EQ(statusAt(0), 2);
@@ -72,7 +69,7 @@ TEST_F(PicoFreshnessTest, SuccessIsHealthyUntilExactlyFiveHundredMilliseconds) {
     EXPECT_EQ(statusAt(100), 0);
     EXPECT_EQ(statusAt(599), 0);
     hosted::timeMs = 600;
-    pico.run(); // The next read remains hung; polling must not refresh freshness.
+    pico.run();
     EXPECT_EQ(statusAt(600), 2);
     EXPECT_EQ(statusAt(601), 2);
 }
@@ -117,7 +114,6 @@ TEST_F(PicoRecoveryTest, HungFirstReadRequestsRecoveryAndCanSucceedAfterReset) {
 TEST_F(PicoRecoveryTest, StartupRecoveryOrphanDoesNotPermanentlyBlockPico) {
     pico.run();
     ASSERT_NE(PicoMaster::active, nullptr);
-    // The old STM32 recoverStuckBus discarded this pointer without detaching it.
     PicoMaster::active = nullptr;
     PicoMaster::reset();
     hosted::timeMs = 1;
@@ -177,13 +173,11 @@ TEST(I2cRecoveryGateTest, FirstRecoveryIsImmediateThenThrottledUntilCooldown) {
     EXPECT_FALSE(gate.poll(0, reinit));
     EXPECT_EQ(reinitCalls, 0);
 
-    // First recovery at any timestamp runs without delay.
     PicoMaster::needsReinit = true;
     EXPECT_TRUE(gate.poll(0, reinit));
     EXPECT_EQ(reinitCalls, 1);
     EXPECT_FALSE(PicoMaster::needsReinit);
 
-    // Repeated stuck-bus faults within cooldown do not spin GPIO recovery.
     PicoMaster::needsReinit = true;
     EXPECT_FALSE(gate.poll(0, reinit));
     EXPECT_FALSE(gate.poll(19, reinit));
@@ -226,7 +220,6 @@ TEST(I2cRecoveryGateTest, RefreshSkipsOdomWhenEncoderTriggersRecoveryAndRetriesA
         if (recoverySucceeds) {
             PicoMaster::reset();
         } else {
-            // Mirror a bus held low where recovery keeps needsReinit latched.
             PicoMaster::needsReinit = true;
         }
     };
@@ -238,32 +231,27 @@ TEST(I2cRecoveryGateTest, RefreshSkipsOdomWhenEncoderTriggersRecoveryAndRetriesA
     };
     auto runOdom = [&]() { ++odomCalls; };
 
-    // Healthy refresh runs both encoder and odom.
     gate.refresh(0, reinit, runEncoder, runOdom);
     EXPECT_EQ(reinitCalls, 0);
     EXPECT_EQ(encoderCalls, 1);
     EXPECT_EQ(odomCalls, 1);
 
-    // If encoder triggers needsReinit in this refresh, odom must not run.
     gate.refresh(1, reinit, runEncoder, runOdom);
     EXPECT_EQ(reinitCalls, 0);
     EXPECT_EQ(encoderCalls, 2);
     EXPECT_EQ(odomCalls, 1);
 
-    // Next refresh runs recovery; failed bus release keeps needsReinit pending and skips both.
     gate.refresh(2, reinit, runEncoder, runOdom);
     EXPECT_EQ(reinitCalls, 1);
     EXPECT_TRUE(PicoMaster::needsReinit);
     EXPECT_EQ(encoderCalls, 2);
     EXPECT_EQ(odomCalls, 1);
 
-    // Within cooldown, neither recovery nor transactions run.
     gate.refresh(21, reinit, runEncoder, runOdom);
     EXPECT_EQ(reinitCalls, 1);
     EXPECT_EQ(encoderCalls, 2);
     EXPECT_EQ(odomCalls, 1);
 
-    // Once cooldown expires and lines release, recovery clears needsReinit and resumes polling.
     recoverySucceeds = true;
     gate.refresh(22, reinit, runEncoder, runOdom);
     EXPECT_EQ(reinitCalls, 2);
@@ -289,7 +277,7 @@ TEST(MT6701RecoveryTest, HungReadRequestsRecoveryAndPreservesAngleAcrossSecondBy
         PicoMaster::active = nullptr;
     };
 
-    // Complete one healthy two-byte angle read: (0x55 << 6) | (0x3C >> 2) = 0x154F.
+    // (0x55 << 6) | (0x3C >> 2) = 0x154F
     encoder.run();
     completeByte(0x55);
     encoder.run();
@@ -298,7 +286,6 @@ TEST(MT6701RecoveryTest, HungReadRequestsRecoveryAndPreservesAngleAcrossSecondBy
     EXPECT_EQ(encoder.getRawAngle(), 0x154Fu);
     EXPECT_FALSE(PicoMaster::needsReinit);
 
-    // Stall during the second byte read; after the deadline, encoder requests recovery and keeps prior angle.
     encoder.run();
     completeByte(0xAA);
     hosted::timeMs = 5;
@@ -312,7 +299,6 @@ TEST(MT6701RecoveryTest, HungReadRequestsRecoveryAndPreservesAngleAcrossSecondBy
     EXPECT_TRUE(PicoMaster::needsReinit);
     EXPECT_EQ(encoder.getRawAngle(), 0x154Fu);
 
-    // After bus recovery, the next full read succeeds cleanly.
     PicoMaster::reset();
     encoder.run();
     completeByte(0x12);
@@ -321,7 +307,6 @@ TEST(MT6701RecoveryTest, HungReadRequestsRecoveryAndPreservesAngleAcrossSecondBy
     encoder.run();
     EXPECT_EQ(encoder.getRawAngle(), (0x12u << 6) | (0x80u >> 2));
 
-    // Hung startWriteRead on first byte also requests recovery at the deadline across rollover.
     PicoMaster::reset();
     PicoMaster::accept = false;
     hosted::timeMs = UINT32_MAX - 4;
@@ -336,8 +321,7 @@ TEST(MT6701RecoveryTest, HungReadRequestsRecoveryAndPreservesAngleAcrossSecondBy
     EXPECT_TRUE(PicoMaster::needsReinit);
 }
 
-// One I2C master with modm's queueing: a transaction started while another is
-// active waits its turn. Each device answers after a fixed time on the bus.
+// One master with modm's queueing: a second device's transaction waits its turn.
 struct SharedBus {
     inline static bool needsReinit = false;
     inline static uint32_t picoReadMs = 0, activeSinceMs = 0;
@@ -394,8 +378,7 @@ struct SharedBusRobot {
     }
 };
 
-// Issue #166: the measured sentry read time outlasted the old 10 ms deadlines,
-// of either device, so every read was aborted and the pods stayed dead.
+// Healthy Pico reads take 260 ms: a 10 ms deadline on either device aborts them all.
 TEST(SharedBusTest, MeasuredSlowPicoReadsStayFreshBehindTheSharedEncoder) {
     for (const uint32_t readMs : {1U, 260U, 280U}) {
         SCOPED_TRACE(readMs);
@@ -417,7 +400,7 @@ TEST(SharedBusTest, HungPicoReadStillRecoversWithinOneSecond) {
     while (hosted::timeMs < 500) robot.stepOneMs();
     EXPECT_EQ(robot.recoveries, 1);
     EXPECT_FALSE(robot.pico.isFresh(hosted::timeMs, src::POD_STALE_MS));
-    SharedBus::reset();  // The Pico comes back at its healthy speed.
+    SharedBus::reset();
     SharedBus::picoReadMs = 260;
     while (hosted::timeMs < 1500) robot.stepOneMs();
     EXPECT_TRUE(robot.pico.isFresh(hosted::timeMs, src::POD_STALE_MS));

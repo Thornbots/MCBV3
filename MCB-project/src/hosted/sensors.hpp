@@ -6,7 +6,6 @@
 namespace hosted {
 class Pods {
 public:
-    // Hosted sensors are supplied directly by the fixture, without I2C transactions.
     bool isFresh(uint32_t, uint32_t) const { return fresh; }
     bool fresh = true;
     float offsetX = 0, offsetY = 0;

@@ -21,7 +21,7 @@ public:
 
     bool needsRedrawn() final { return !(prevThickness == thickness && prevX1 == x1 && prevY1 == y1 && prevX2 == x2 && prevY2 == y2 && prevColor == color); }
 
-    uint16_t x1, y1, x2, y2, thickness;  // can set this directly, will appear next time drawn
+    uint16_t x1, y1, x2, y2, thickness;
 
 private:
     void setPrev() {
@@ -56,7 +56,7 @@ public:
 
     bool needsRedrawn() final { return !(prevThickness == thickness && prevX == x && prevY == y && prevWidth == width && prevHeight == height && prevColor == color); }
 
-    uint16_t x, y, width, height, thickness;  // can set this directly, will appear next time drawn
+    uint16_t x, y, width, height, thickness;
 
 private:
     void setPrev() {
@@ -85,7 +85,7 @@ public:
 
     bool needsRedrawn() final { return !(prevThickness == thickness && prevCx == cx && prevCy == cy && prevR == r && prevColor == color); }
 
-    uint16_t cx, cy, r, thickness;  // can set this directly, will appear next time drawn
+    uint16_t cx, cy, r, thickness;
 
 private:
     void setPrev() {
@@ -119,7 +119,7 @@ public:
 
     bool needsRedrawn() final { return !(prevThickness == thickness && prevCx == cx && prevCy == cy && prevWidth == width && prevHeight == height && prevColor == color); }
 
-    uint16_t cx, cy, width, height, thickness;  // can set this directly, will appear next time drawn
+    uint16_t cx, cy, width, height, thickness;
 
 private:
     void setPrev() {
@@ -159,8 +159,8 @@ public:
             prevThickness == thickness && prevCx == cx && prevCy == cy && prevWidth == width && prevHeight == height && prevColor == color && prevStartAngle == startAngle && prevEndAngle == endAngle);
     }
 
-    uint16_t startAngle, endAngle;              // can set this directly, will appear next time drawn, 0 is up, positive is clockwise, in degrees
-    uint16_t cx, cy, width, height, thickness;  // can set this directly, will appear next time drawn
+    uint16_t startAngle, endAngle;              // degrees, 0 is up, clockwise
+    uint16_t cx, cy, width, height, thickness;
 
 private:
     void setPrev() {
@@ -218,19 +218,19 @@ public:
     }
 
 private:
-    static constexpr uint16_t THICKNESS = 5;      // pixels
-    static constexpr uint16_t SIZE0 = 392;        // pixels, makes it so we are just inside the left parenthesis thingy if in lane 0, higher number lanes are further in
+    static constexpr uint16_t THICKNESS = 5;
+    static constexpr uint16_t SIZE0 = 392;        // pixels, just inside the left bracket; higher lanes sit further in
     
-    static constexpr uint16_t START_ANGLE_LEFT = 227;  // degrees, lines up with the bottom of the left parenthesis thingy that is drawn by default
-    static constexpr uint16_t END_ANGLE_LEFT = 313;    // degrees, lines up with the top
+    static constexpr uint16_t START_ANGLE_LEFT = 227;  // degrees, bottom of the left bracket
+    static constexpr uint16_t END_ANGLE_LEFT = 313;    // degrees, top of the left bracket
     
-    static constexpr uint16_t START_ANGLE_RIGHT = START_ANGLE_LEFT-180;  // degrees, lines up with the bottom of the left parenthesis thingy that is drawn by default
-    static constexpr uint16_t END_ANGLE_RIGHT = END_ANGLE_LEFT-180;    // degrees, lines up with the top
+    static constexpr uint16_t START_ANGLE_RIGHT = START_ANGLE_LEFT-180;  // degrees
+    static constexpr uint16_t END_ANGLE_RIGHT = END_ANGLE_LEFT-180;    // degrees
 
     bool isLeft;
     uint16_t lane;
 
-    //in the event the start and end angle are the same, hide the arc, not have it be a full circle
+    // Equal angles would draw a full circle.
     void fixZeroThickness() {
         setHidden(startAngle==endAngle);
     }
@@ -241,21 +241,19 @@ private:
 
 class TextSizer {
 public:
-    uint16_t height, x, y = 0;  // can set this directly, will appear next time drawn
-    uint16_t width = 0;         // can read this, setting will be in vain, reset next time drawn
+    uint16_t height, x, y = 0;
+    uint16_t width = 0;         // read only: recomputed at each draw
 
     TextSizer(uint16_t len) : len(len) {}
     TextSizer(uint16_t len, uint16_t x, uint16_t y, uint16_t height) : height(height), x(x), y(y), len(len) {}
 
-    /* resizes this text to fit within the given rect, ignoring width because it doesn't cut off the contained text */
     void inputRect(UnfilledRectangle* rect) {
         x = rect->x;
         y = rect->y;
         height = rect->height;
-        calculateNumbers();  // caller might want to have an updated width
+        calculateNumbers();
     }
 
-    /* resizes the given rect to bound this text, will include width */
     void outputRect(UnfilledRectangle* rect) {
         calculateNumbers();
         rect->x = x;
@@ -264,7 +262,6 @@ public:
         rect->height = height;
     }
 
-    /* call this if you set text and height and want an up to date width */
     void calculateNumbers() {
         fontSize = height;
         textX = x;
@@ -273,16 +270,14 @@ public:
     }
 
 private:
-    // need to test/tune, was from ui website
     static constexpr uint16_t WIDTH_OFFSET_MULT = 19;
     static constexpr uint16_t WIDTH_OFFSET_DIV = 47;
 
-    //need polymorphism later to get len because width depends on len
     void calculateWidth() { width = fontSize * len - fontSize * WIDTH_OFFSET_MULT / WIDTH_OFFSET_DIV; }
 
 protected:
-    uint16_t fontSize, textX, textY = 0;  // can read these, but don't set these, set with setTextNumbers
-    uint16_t len = 0;                     // for sending integer 123 or text ABC, len would be 3. Not sure about floats yet, need to test
+    uint16_t fontSize, textX, textY = 0;  // read only: set with setTextNumbers()
+    uint16_t len = 0;
 
     uint16_t intLen(int32_t n) {
         if (n == 0) return 1;
@@ -290,14 +285,13 @@ protected:
         return std::floor(std::log10(n) + 1);
     }
 
-    // assumes 1.2 will be shown 1.200; 4 as 4.000; and 1.11111 as 1.111, need to test
     uint16_t floatLen(float n) {
         if (n >= 0 && n < 1) return 5;
         if (n < 0) return 1 + floatLen(-n);
         return std::floor(std::log10(n) + 5);
     }
 
-    // assumes null terminated, also strings longer than 30 will say size 30 because only 30 can be send in one message
+    // A message carries at most 30 characters.
     uint16_t stringLen(const char* str) {
         uint16_t r = strlen(str);
         return r < 30 ? r : 30;
@@ -361,10 +355,10 @@ public:
     virtual void finishConfigGraphicData(RefSerialData::Tx::GraphicData* graphicData) final {
         setLen(floatLen(_float));
         calculateNumbers();
-        // the 3 is decimal precision, changing it does nothing
+        // The precision argument has no effect.
         RefSerialTransmitter::configFloatingNumber(fontSize, 3, thickness, textX, textY, _float, graphicData);
         
-        // probably the part that taproot says is broken: have to handle negative values specially
+        // Taproot mishandles negative floats.
         if(_float<0){
             graphicData->value = _float*-1000;
             graphicData->value = -graphicData->value;
@@ -394,7 +388,7 @@ private:
 
 class StringGraphic : public AtomicGraphicsObject, public TextSizer {
 private:
-    static constexpr int STRING_SIZE = 31;  // not sure if it should be 30 or 31
+    static constexpr int STRING_SIZE = 31;
 
 public:
     StringGraphic(const char* newString, UnfilledRectangle* rect) : AtomicGraphicsObject(rect->color), TextSizer(stringLen(newString)), thickness(rect->thickness) {
@@ -422,7 +416,6 @@ public:
         setPrev();
     }
 
-    // StringGraphics fill the data differently. configGraphicGenerics still needs called, but finishConfigGraphicData shouldn't do anything extra
     void finishConfigGraphicData(__attribute__((unused)) RefSerialData::Tx::GraphicData* graphicData) final {}
 
     bool needsRedrawn() final { return !(prevThickness == thickness && prevX == x && prevY == y && prevHeight == height && prevColor == color && !std::strncmp(string, oldString, STRING_SIZE)); }

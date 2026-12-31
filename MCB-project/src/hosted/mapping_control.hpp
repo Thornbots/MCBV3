@@ -5,7 +5,6 @@
 #include <cstdint>
 
 namespace hosted {
-// Private SOCK_SEQPACKET fixture interface; never a robot UART message.
 struct MappingInput {
     uint32_t action; // 0 sticks only, 1 start, 3 save
     float right, forward, spin;

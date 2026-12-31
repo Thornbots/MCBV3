@@ -4,7 +4,7 @@
 #include "tap/communication/sensors/buzzer/buzzer.hpp"
 
 namespace src {
-// Successful sentry pod reads arrive about every 260 ms.
+// Healthy pod reads arrive about every 260 ms.
 inline constexpr uint32_t POD_STALE_MS = 500;
 
 class SentryBuzzer {
@@ -16,8 +16,7 @@ public:
     static constexpr uint32_t FAULT_HZ = 2000;
     static constexpr uint32_t READY_HZ = 1000;
     static constexpr uint32_t HIT_HZ = 4000;
-    // Stale-pod beeps are off: the sentry's I2C is dead on every boot (#166), so the
-    // alarm only masked Ready and hit tones. The OdomFault latch and LEDs still act.
+    // Off until pod reads are confirmed on the robot (#166): the alarm masks Ready and hit tones.
     static constexpr bool FAULT_ALARM_DEFAULT = false;
 
     explicit SentryBuzzer(tap::gpio::Pwm* pwm) : pwm(pwm) {}

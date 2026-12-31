@@ -18,56 +18,51 @@ using namespace tap::communication::serial;
 using namespace subsystems;
 
 class Reticle : public GraphicsContainer {
-public:  // important constants and enums
-    // panel things
-    static constexpr float PANEL_WIDTH = 0.135;               // meters, wider panel is 0.230
-    static constexpr float PANEL_HEIGHT = 0.05;              // meters, height of the light part of the panel is 0.05. height across the surface is 0.125
-    static constexpr float PANEL_ANGLE = 15 * PI / 180;       // radians, tilt of the panel, 0 would be panel is not tilted
-    static constexpr float AVERAGE_HEIGHT_OFF_GROUND = 0.18;  // meters, center of panel to ground, for calculating where on screen reticle things should be
+public:
+    static constexpr float PANEL_WIDTH = 0.135;               // m; the wide panel is 0.230
+    static constexpr float PANEL_HEIGHT = 0.05;              // m, lit strip only; the plate is 0.125 across its surface
+    static constexpr float PANEL_ANGLE = 15 * PI / 180;       // rad from vertical
+    static constexpr float AVERAGE_HEIGHT_OFF_GROUND = 0.18;  // m, panel centre
 
-    // distances down range
-    // needs to be at least 1 for FOR_DISTANCE to work
+    // FOR_DISTANCE needs at least one entry.
     static constexpr int NUM_THINGS = 9;
 
 #if defined(HERO)
-    static constexpr float DISTANCES[NUM_THINGS] = {1, 2, 3, 5, 7, 9, 11, 12, 13};  // meters, y distances, measured from center of robot to center of panel
+    static constexpr float DISTANCES[NUM_THINGS] = {1, 2, 3, 5, 7, 9, 11, 12, 13};  // m, robot centre to panel centre
 #else
-    static constexpr float DISTANCES[NUM_THINGS] = {1, 2, 3, 5, 7, 9, 11, 12, 13};  // meters, y distances, measured from center of robot to center of panel
+    static constexpr float DISTANCES[NUM_THINGS] = {1, 2, 3, 5, 7, 9, 11, 12, 13};  // m, robot centre to panel centre
 #endif
 
-    // cycle through colors
     static constexpr int NUM_COLORS = 1;
     static constexpr UISubsystem::Color COLORS[NUM_COLORS] = {UISubsystem::Color::GREEN};
 
     enum class ReticleDrawMode : uint8_t {
-        RECTANGLES = 0,   // multiple rectangles of different colors, tops and bottoms of them are tops and bottoms of panels, midpoints of sides are edges of standard size panels
-        HORIZ_LINES = 1,  // multiple of horizontal lines, widths represent panel widths, heights represent where the center of a standard panel needs to be to hit it, lines go across the center of a
-                          // panel, endpoints are edges of panels
-        VERT_LINES = 2,   // multiple of (almost) vertical lines, heights represent panel heights, heights represent where the top and bottom edges of either panel needs to be to hit it, lines go
-                          // across the left and/or right edge of the panel, depending on ReticleSidedMode
-        TRAPEZOIDS = 3,   // like RECTANGLES but uses many lines to make it a trapezoid, tracing the edges of panels. Not recommended for use with ReticleSolveMode::FOR_HEIGHT_OFF_GROUND
-        BOTH_LINES = 4,   // combination of HORIZ_LINES and VERT_LINES
+        RECTANGLES = 0,
+        HORIZ_LINES = 1,
+        VERT_LINES = 2,
+        TRAPEZOIDS = 3,
+        BOTH_LINES = 4,
     };
 
     enum class ReticleSolveMode : uint8_t {
-        FOR_HEIGHT_OFF_GROUND = 0,  // uses pitch and DISTANCES away to solve for height, redraws the reticle often because pitch changes often
-        FOR_PITCH = 1,              // uses AVERAGE_HEIGHT_OFF_GROUND and DISTANCES away to solve for pitch, reticle doesn't ever need redrawn because constants are constant
-        FOR_DISTANCE = 2,           // Ignores DISTANCES, uses AVERAGE_HEIGHT_OFF_GROUND and the pitch to draw one set of lines that changes when the pitch changes
+        FOR_HEIGHT_OFF_GROUND = 0,  // pitch and DISTANCES to height
+        FOR_PITCH = 1,              // AVERAGE_HEIGHT_OFF_GROUND and DISTANCES to pitch
+        FOR_DISTANCE = 2,           // AVERAGE_HEIGHT_OFF_GROUND and pitch to distance
     };
 
     enum class ReticleSidedMode : uint8_t {
         LEFT = 0,
         RIGHT = 1,
-        BOTH = 2,  // both left and right
-        ALT = 3,   // alternate between left and right
+        BOTH = 2,
+        ALT = 3,
     };
 
-private:  // draw settings
+private:
     ReticleDrawMode drawMode = ReticleDrawMode::VERT_LINES;
-    ReticleSolveMode solveMode = ReticleSolveMode::FOR_DISTANCE; //starting mode, B switches modes
+    ReticleSolveMode solveMode = ReticleSolveMode::FOR_DISTANCE; // B switches modes
     ReticleSidedMode sidedMode = ReticleSidedMode::BOTH;
 
-    static constexpr int DIAGONAL_OFFSET = 50;  // when can't shoot, the vertical line becomes diagonal, by shifting x by this amount
+    static constexpr int DIAGONAL_OFFSET = 50;
 
 public:
     Reticle(tap::Drivers* drivers, GimbalSubsystem* gimbal, IndexerSubsystem* index) : drivers(drivers), gimbal(gimbal), index(index) {
@@ -86,46 +81,35 @@ public:
         addGraphicsObject(&rectsContainer);
         addGraphicsObject(&linesContainer);
         addGraphicsObject(&verticalLine);
-
-        // #if defined(HERO)
-        //     addGraphicsObject(&pitchValue);
-        // #endif
     }
 
     void setVerticalLineColor(UISubsystem::Color color){
         if(solveMode == ReticleSolveMode::FOR_DISTANCE){
-            // one set of things
             rects[0].color = color;
             for(int i=0; i<NUM_LINES; i++){
                 lines[0][i].color = color;
             }
         } else {
-            // many sets of things
             verticalLine.color = color;
         }
     }
     void setVerticalLineThickness(uint16_t thickness){
         if(solveMode == ReticleSolveMode::FOR_DISTANCE){
-            // one set of things
             rects[0].thickness = thickness;
             for(int i=0; i<NUM_LINES; i++){
                 lines[0][i].thickness = thickness;
             }
         } else {
-            // many sets of things
             verticalLine.thickness = thickness;
         }
     }
 
     void update() {
-        //pressing b swaps between FOR_PITCH and FOR_DISTANCE
         bool b = drivers->remote.keyPressed(Remote::Key::B);
         if(prev && !b) {
-            //on release
             prev=false;
         }
         if(!prev && b){
-            //on press
             prev=true;
             solveMode = solveMode == ReticleSolveMode::FOR_DISTANCE ? ReticleSolveMode::FOR_PITCH : ReticleSolveMode::FOR_DISTANCE;
         }
@@ -157,7 +141,6 @@ public:
 
         if (!index->heatAllowsShooting()) {
             setVerticalLineColor(UISubsystem::Color::YELLOW);
-            // canShoot = false; //don't obstruct vision when shooting at the heat limit
         }
 
         verticalLine.x1 = UISubsystem::HALF_SCREEN_WIDTH;
@@ -170,14 +153,12 @@ public:
             verticalLine.x2 -= DIAGONAL_OFFSET;
         }
 
-        // assume all is hidden
         for (int i = 0; i < NUM_THINGS; i++) {
             for (int j = 0; j < NUM_LINES; j++) {
                 lines[i][j].hide();
             }
             rects[i].setHidden(drawMode == ReticleDrawMode::RECTANGLES);
         }
-        // hide vert line moving with other moving things (cut down on updates)
         verticalLine.setHidden(solveMode == ReticleSolveMode::FOR_DISTANCE);
 
         solvedForPitchLandingSpotThisCycle = false;
@@ -196,25 +177,21 @@ public:
             Vector2d lb = project(landingSpot + panelCorners[3], pitch);
 
             if (drawMode == ReticleDrawMode::RECTANGLES) {
-                // need the edges because the corners will trace a trapezoid
                 rects[i].x = l.getX();
                 rects[i].width = r.getX() - l.getX();
                 rects[i].y = b.getY();
                 rects[i].height = t.getY() - b.getY();
             }
             if (drawMode == ReticleDrawMode::HORIZ_LINES || drawMode == ReticleDrawMode::BOTH_LINES) {
-                // horiz lines just wants left and right edges
                 lines[i][2].x1 = l.getX();
                 lines[i][2].x2 = r.getX();
                 lines[i][2].y1 = l.getY();
-                lines[i][2].y2 = r.getY();  // should be the same as left.getY()
+                lines[i][2].y2 = r.getY();
 
                 lines[i][2].show();
             }
             bool drawVertLines = drawMode == ReticleDrawMode::VERT_LINES || drawMode == ReticleDrawMode::BOTH_LINES || drawMode == ReticleDrawMode::TRAPEZOIDS;
             if (drawVertLines) {
-                // vert lines traces one edge of the panel, so they aren't always exactly vertical
-
                 lines[i][0].x1 = rt.getX();
                 lines[i][0].y1 = rt.getY();
                 lines[i][0].x2 = rb.getX();
@@ -249,7 +226,6 @@ public:
             }
 
             if (solvedForPitchLandingSpotThisCycle) {
-                // if we just solved a pitch, don't solve any more this update(), do it the next time
                 break;
             }
         }
@@ -263,7 +239,6 @@ private:
     GimbalSubsystem* gimbal;
     IndexerSubsystem* index;
 
-    //for detecting button press
     bool prev = false;
 
     Vector3d panelEdges[4] = {
@@ -281,44 +256,39 @@ private:
     GraphicsContainer rectsContainer{};
     GraphicsContainer linesContainer{};
 
-    static constexpr int NUM_LINES = 4;  // enough to support trapezoids
-    Line lines[NUM_THINGS][NUM_LINES];   // not all are used in every mode
-    UnfilledRectangle rects[NUM_THINGS]; // for ReticleDrawMode::RECTANGLES
+    static constexpr int NUM_LINES = 4;
+    Line lines[NUM_THINGS][NUM_LINES];
+    UnfilledRectangle rects[NUM_THINGS];
     Line verticalLine;
 
     #if defined(HERO)
         FloatGraphic pitchValue{UISubsystem::Color::PURPLISH_RED, 0.0f, UISubsystem::HALF_SCREEN_WIDTH, 630, 50, 6};
     #endif
 
-    // for solving for pitch
     bool forPitchLandingSpotsSolved[NUM_THINGS];
     Vector3d forPitchLandingSpots[NUM_THINGS];
     float forPitchPitches[NUM_THINGS];
-    bool solvedForPitchLandingSpotThisCycle = false;  // prevent solving for multiple in one update() cycle so it doesn't take a long time
+    bool solvedForPitchLandingSpotThisCycle = false;  // one solve per update(), to bound its time
 
     Vector2d project(Vector3d in, float pitch) {
         Vector3d temp;
         Vector3d temp2;
 
-        // given in pivot, rotate by pitch
         temp = in.rotatePitch(pitch);
-        // now that we rotated around pivot, go to vtm
         temp2 = Projections::pivotSpaceToVtmSpace(temp);
-        // now get to screen space
         return Projections::vtmSpaceToScreenSpace(temp2);
     }
 
 
-    // initialPos and initialVelo are in pivot space, parallel to the ground so gravity is pulling in the -z direction only
+    // Pivot space, level with the ground.
     static void getInitials(Vector3d* initialPos, Vector3d* initialVelo, float pitch) {
         Vector3d temp{0, initialShotVelocity, 0};
         *initialVelo = temp.rotatePitch(-(pitch + Projections::SHOT_PITCH_DOWN_BIAS));
-        *initialPos = {0, 0, 0};  // shot starts in barrel space
+        *initialPos = {0, 0, 0};
         temp = Projections::barrelSpaceToPivotSpace(*initialPos);
         *initialPos = temp.rotatePitch(-pitch);
     }
 
-    // i is index into DISTANCES, ignored if inputSolveMode is FOR_DISTANCE
     Vector3d calculateLandingSpot(float* pitch, int i, ReticleSolveMode inputSolveMode, float targetZ) {
 
         if (inputSolveMode == ReticleSolveMode::FOR_HEIGHT_OFF_GROUND) {
@@ -330,16 +300,13 @@ private:
             float changeInZ = targetZ - Projections::OFFSET_Z_ROBOT_TO_PITCH_PIVOT - initialPos.getZ();
             float distance = initialVelo.getY() * (initialVelo.getZ() + std::sqrt(-2 * tap::algorithms::ACCELERATION_GRAVITY * changeInZ + initialVelo.getZ() * initialVelo.getZ())) /
                              tap::algorithms::ACCELERATION_GRAVITY;
-            // side to side doesn't change, we calculated the down range distance, and we are defining the height
             return Vector3d{initialPos.getX(), distance, changeInZ};
-        } else {  // FOR_PITCH
-            // if solved it earlier, return saved result
+        } else {
             if (forPitchLandingSpotsSolved[i]) {
                 *pitch = forPitchPitches[i];
                 return forPitchLandingSpots[i];
             }
 
-            // solve
             forPitchPitches[i] = solveForPitch(DISTANCES[i], targetZ);
             forPitchLandingSpots[i] = calculateLandingSpotForHeightOffGround(DISTANCES[i], forPitchPitches[i]);
             forPitchLandingSpotsSolved[i] = true;

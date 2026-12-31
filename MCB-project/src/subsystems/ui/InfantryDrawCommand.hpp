@@ -72,13 +72,11 @@ public:
         recal.update();
         
         odometryDebug.update();
-        // logo doesn't need updating
     };
 
-    //ui subsystem won't do anything until its top level container is set, so we are ok to add objects to the command in the constructor
-    void end(bool) override { /*ui->setTopLevelContainer(nullptr);*/ };
+    void end(bool) override { };
 
-    bool isFinished() const override { return false; };  // never done drawing ui
+    bool isFinished() const override { return false; };
 
     const char* getName() const override { return "infantry ui draw command"; }
 
@@ -92,7 +90,7 @@ private:
     ServoSubsystem* servo;
     OdometrySubsystem* odometry;
 
-    // add top level graphics objects here and in the constructor
+    // Add each object here and in the constructor, or it is never drawn.
     LaneAssistLines lane{gimbal};
     SupercapChargeIndicator supercap{drivetrain};
     ChassisOrientationIndicator orient{true, drivers, gimbal, drivetrain};

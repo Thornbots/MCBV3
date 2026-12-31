@@ -1,4 +1,3 @@
-"""Check that every documented sysid mode is accepted and changes the firmware (MCBV3 #190)."""
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -13,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / 'MCB-project'
 ROBOTS = ['INFANTRY', 'HERO', 'SENTRY']
-# The code that shakes each mode's motor. A new mode needs an entry.
+# Every sysid mode needs an entry: the code that drives its motor.
 SHAKEN = {
     'dt': '#include "subsystems/drivetrain/DrivetrainSubsystem.cpp"',
     'yaw': '#include "subsystems/gimbal/GimbalSubsystem.cpp"',
@@ -30,7 +29,6 @@ class UserError(Exception):
 
 
 def load_parse_args(arguments):
-    """Run the real build_tools/parse_args.py without SCons installed."""
     script = types.ModuleType('SCons.Script')
     script.ARGUMENTS, script.COMMAND_LINE_TARGETS = arguments, ['build']
     errors = types.ModuleType('SCons.Errors')
@@ -56,7 +54,6 @@ def define(robot, mode):
 
 
 def assembly(robot, mode, macro):
-    """Hosted assembly of the mode's motor code, built with the given sysid macro."""
     result = subprocess.run(
         [os.environ.get('CXX', 'g++'), '-std=c++20', '-Wall', '-Wextra', '-Werror', '-funsigned-char',
          '-funsigned-bitfields', '-DPLATFORM_HOSTED', '-DMCB_HOSTED', f'-D{robot}', f'-D{macro}',

@@ -7,7 +7,6 @@ class OdoController {
 public:
     float odoTorqueHistory[odo::Q_SIZE]{};
     OdoController();
-    //~OdoController();
     void estimateState(float *theta, float *thetadot, float tLast, float drivetrainVelocity);
     float calculate(float currentPosition, float currentVelocity, float currentDrivetrainVelocity, float targetPosition, float inputVelocity, float deltaT);
 
@@ -22,7 +21,6 @@ public:
     };
 
 private:
-    // START getters and setters
     float buildup = 0;
     float pastTargetVelocity = 0;
     float pastOutput = 0;
@@ -32,6 +30,5 @@ private:
     float decelProfile(float poserror, float thetadot, float thetadotinput, float drivetrainVelocity);
 
 public:
-    // Physical constants
 };
 }  // namespace subsystems

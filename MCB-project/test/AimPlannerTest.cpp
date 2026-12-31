@@ -290,7 +290,7 @@ TEST(ManagedAim, WholeTiltedObliqueOutlineIncludesEdgesAndCornersWithoutMargin) 
                 ASSERT_TRUE(hit);
                 EXPECT_NEAR(hit->width, u, .00001);
                 EXPECT_NEAR(hit->height, v, .00051);
-                // Check physical edge/corner shots just inside float rounding; exact bounds below.
+                // Just inside the outline, for float rounding; exact bounds are tested below.
                 const Vec3 inset = panel.center + panel.width * (u * .999f) + panel.height * (v * .999f) - PIVOT;
                 const float range = std::hypot(inset.x, inset.y);
                 const auto edge = solve_ballistic(range, inset.z, t.ballistics);
@@ -443,11 +443,9 @@ TEST(ManagedAim, ChaseAimJumpHoldsFireOnlyForItsWindow) {
     c.observe(0, in);
     auto p = c.tick(0, PIVOT, {});
     ASSERT_TRUE(p.valid);
-    // A refresh that agrees with the previous plan keeps fire permitted.
     c.observe(10, in);
     p = c.tick(10, PIVOT, {});
     EXPECT_TRUE(c.can_fire(10, PIVOT, {}, aligned(p)));
-    // A state 3 cm to the side moves the chase aim point: hold for 30 ms.
     in.center.y += .03f;
     c.observe(20, in);
     p = c.tick(20, PIVOT, {});
@@ -457,7 +455,6 @@ TEST(ManagedAim, ChaseAimJumpHoldsFireOnlyForItsWindow) {
     EXPECT_FALSE(c.can_fire(49, PIVOT, {}, aligned(p)));
     p = c.tick(50, PIVOT, {});
     EXPECT_TRUE(c.can_fire(50, PIVOT, {}, aligned(p)));
-    // Off by default.
     AimControl off;
     in = target();
     off.observe(0, in);
@@ -497,11 +494,11 @@ TargetInput moving_target(const MovingCase& c) {
     return in;
 }
 
-// Test-owned flight and panel geometry: shares no code with the planner or Ballistics.
+// Independent flight and panel geometry: share no code with the planner or Ballistics.
 struct D3 {
     double x, y, z;
 };
-// Barrel-horizontal distance under v' = -drag*v^2, integrated (RK4); shooter velocity adds on top.
+// RK4 of v' = -drag*v^2 along the barrel; shooter velocity adds on top.
 D3 fly(const Vec3& pivot, const Vec3& shooter, double yaw, double pitch, double time, const AimTuning& t) {
     const auto& m = t.ballistics;
     const double fwd = m.bore_forward * std::cos(pitch) + m.bore_up * std::sin(pitch);
@@ -535,7 +532,6 @@ double distance(const D3& a, const D3& b) { return std::hypot(a.x - b.x, a.y - b
 struct Crossing {
     double time, width, height;
 };
-// Bisects for where the flown shot passes through the plane of panel k (tilted 15 deg up).
 Crossing cross_panel(const TargetInput& in, int k, const Vec3& shooter, const GimbalMotion& g, const AimTuning& t, double near) {
     const double st = std::sin(std::acos(-1.0) / 12), ct = std::cos(std::acos(-1.0) / 12);
     auto at = [&](double time, double* width, double* height) {
@@ -624,7 +620,6 @@ TEST(MovingShooter, ShotWindowIsCentredOnTheShooterPositionAtImpact) {
                 turned.yaw = static_cast<float>(bearing + theta - rate * h);
                 return shot_window(turned, 0, flight, PIVOT, c.shooter, true, t);
             };
-            // Gated: within 1 ms of face-on. Chase: 25 ms inside each edge of the quarter turn.
             EXPECT_TRUE(open(.008, gated));
             EXPECT_TRUE(open(-.008, gated));
             EXPECT_FALSE(open(.010, gated));
@@ -638,7 +633,6 @@ TEST(MovingShooter, ShotWindowIsCentredOnTheShooterPositionAtImpact) {
     }
 }
 TEST(MovingShooter, PanelChoiceUsesTheBearingAtImpact) {
-    // 3 m/s of strafe over latency plus flight swings the bearing by about 0.16 rad.
     for (float side : {-1.f, 1.f}) {
         auto in = target();
         in.yaw = PI_F - side * .08f - PI_F / 4;
