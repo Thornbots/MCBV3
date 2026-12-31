@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <deque>
 #include <string>
+#include <utility>
 #include <vector>
 #include "hosted/clock.hpp"
 #include "hosted/uart.hpp"
@@ -31,18 +33,23 @@ std::string firstTicks(const std::vector<int>& output) {
     return text;
 }
 
-// Commands a fixed heading, as auto-aim does.
-class AimAhead : public tap::control::Command {
+// Commands a heading, with a planned rate as auto-aim does or without one as mapping does.
+class Aim : public tap::control::Command {
 public:
-    explicit AimAhead(subsystems::GimbalSubsystem* gimbal) : gimbal(gimbal) { addSubsystemRequirement(gimbal); }
+    Aim(subsystems::GimbalSubsystem* gimbal, bool withRates) : gimbal(gimbal), withRates(withRates) { addSubsystemRequirement(gimbal); }
     void initialize() override {}
-    void execute() override { gimbal->setAnglesWithRates(0, 0, 0, 0); }
+    void execute() override {
+        if (withRates) gimbal->setAnglesWithRates(heading, 0, 0, 0);
+        else gimbal->setAngles(heading, 0);
+    }
     void end(bool) override {}
     bool isFinished() const override { return false; }
-    const char* getName() const override { return "aim ahead"; }
+    const char* getName() const override { return "aim"; }
+    float heading = 0;
 
 private:
     subsystems::GimbalSubsystem* gimbal;
+    bool withRates;
 };
 
 class GimbalReconnectTest : public ::testing::Test {
@@ -51,6 +58,10 @@ protected:
     RobotControl control{&drivers};
     bool remoteOn = false, yawPowered = true, pitchPowered = true;
     float yaw = 0, yawRate = 0;          // rad, rad/s, counterclockwise
+    float chassisYaw = 0, chassisRate = 0;
+    int stick = 1024;
+    bool headMoves = false;  // the motor output drives the head, seen through the IMU's lag
+    std::deque<std::pair<float, float>> imu = std::deque<std::pair<float, float>>(8);
     float pitchAngle = 0;                // rad, positive down
     std::vector<int> yawOutput, pitchOutput;
     int sockets[2] = {-1, -1};
@@ -73,7 +84,7 @@ protected:
     // Right switch middle (controller drive), left switch middle (stick look).
     void sendRemote() {
         uint64_t bits = 0;
-        for (int i = 0; i < 4; ++i) bits |= uint64_t{1024} << (11 * i);
+        for (int i = 0; i < 4; ++i) bits |= static_cast<uint64_t>(i == 0 ? stick : 1024) << (11 * i);
         bits |= uint64_t{0xF} << 44;
         uint8_t remote[18]{};
         for (int i = 0; i < 6; ++i) remote[i] = bits >> (8 * i);
@@ -93,17 +104,30 @@ protected:
     void tick() {
         if (remoteOn && hosted::timeMs % 10 == 0) sendRemote();
         drivers.remote.read();
-        if (yawPowered) feed(control.hardware.yawMotor, yaw * YAW_TOTAL_RATIO, yawRate * YAW_TOTAL_RATIO);
+        if (yawPowered) feed(control.hardware.yawMotor, (yaw - chassisYaw) * YAW_TOTAL_RATIO, (yawRate - chassisRate) * YAW_TOTAL_RATIO);
         auto& pitchMotor = control.hardware.pitchMotor;
         const int mount = pitchMotor.isMotorInverted() ? -1 : 1;
         if (pitchPowered) feed(pitchMotor, mount * (pitchAngle + PITCH_OFFSET) * PITCH_RATIO, 0);
-        hosted::sensors.yaw = yaw;
-        hosted::sensors.yawRate = yawRate;
+        imu.emplace_back(yaw, yawRate);
+        const auto seen = headMoves ? imu.front() : imu.back();
+        imu.pop_front();
+        hosted::sensors.yaw = std::remainder(seen.first, 2 * PI);
+        hosted::sensors.yawRate = seen.second;
         drivers.commandScheduler.run();
         control.update();
         yawOutput.push_back(control.hardware.yawMotor.getOutputDesired());
         pitchOutput.push_back(mount * pitchMotor.getOutputDesired());
         ++hosted::timeMs;
+        chassisYaw += chassisRate * 0.001f;
+        if (headMoves) moveHead();
+    }
+    void moveHead() {
+        const float amps = yawPowered ? std::clamp(yawOutput.back() / 819.2f, -20.0f, 20.0f) : 0;
+        const float slip = yawRate - chassisRate;
+        const float driven = slip + (amps * ::KT * ::RATIO - ::C * slip) / ::J * 0.001f;
+        const float friction = ::UK / ::J * 0.001f;
+        yawRate = chassisRate + (std::abs(driven) < friction ? 0 : driven - std::copysign(friction, driven));
+        yaw += yawRate * 0.001f;
     }
     void run(int ms) {
         for (int i = 0; i < ms; ++i) tick();
@@ -121,12 +145,15 @@ protected:
         ASSERT_NEAR(pitchOutput.back(), PITCH_HOLD, PITCH_SLACK);
     }
     void pushYaw(float angle, int ms = 200) {
-        yawRate = angle / (ms * 0.001f);
+        const float held = angle / (ms * 0.001f);
+        const bool wasMoving = std::exchange(headMoves, false);
         for (int i = 0; i < ms; ++i) {
-            yaw += yawRate * 0.001f;
+            yaw += held * 0.001f;
+            yawRate = held;
             tick();
         }
         yawRate = 0;
+        headMoves = wasMoving;
     }
     void pushPitch(float angle, int ms = 200) {
         for (int i = 0; i < ms; ++i) {
@@ -183,7 +210,7 @@ TEST_F(GimbalReconnectTest, SendsNothingToAnOfflineYawMotor) {
 
 TEST_F(GimbalReconnectTest, YawStillReturnsToACommandedHeading) {
     startHolding();
-    AimAhead aim(&control.gimbal);
+    Aim aim(&control.gimbal, true);
     drivers.commandScheduler.addCommand(&aim);
     run(50);
     yawPowered = false;
@@ -195,6 +222,41 @@ TEST_F(GimbalReconnectTest, YawStillReturnsToACommandedHeading) {
     ASSERT_TRUE(drivers.commandScheduler.isCommandScheduled(&aim));
     EXPECT_EQ(yawOutput.front(), 0);
     EXPECT_LT(yawOutput.back(), -1000) << firstTicks(yawOutput);
+}
+
+TEST_F(GimbalReconnectTest, YawArrivesAtACommandedHeading) {
+    startHolding();
+    headMoves = true;
+    Aim aim(&control.gimbal, true);
+    drivers.commandScheduler.addCommand(&aim);
+    run(50);
+    for (float push : {30.0f, -100.0f, 170.0f}) {
+        SCOPED_TRACE(push);
+        yawPowered = false;
+        run(OFFLINE_MS);
+        pushYaw(push * DEG);
+        ASSERT_GT(std::abs(yaw), 0.9f * std::abs(push) * DEG);
+        yawPowered = true;
+        run(1500);
+        EXPECT_NEAR(yaw, 0, 0.5f * DEG);
+        EXPECT_NEAR(yawRate, 0, 0.05f);
+    }
+}
+
+TEST_F(GimbalReconnectTest, YawIgnoresASetpointJumpAtReconnect) {
+    startHolding();
+    Aim aim(&control.gimbal, false);
+    drivers.commandScheduler.addCommand(&aim);
+    run(50);
+    yawPowered = false;
+    run(OFFLINE_MS);
+    pushYaw(4 * DEG);
+    run(100);
+    clearOutputs();
+    yawPowered = true;
+    aim.heading = yaw;
+    run(200);
+    EXPECT_LE(peak(yawOutput), 1) << firstTicks(yawOutput);
 }
 
 TEST_F(GimbalReconnectTest, PitchDropsWithThePowerAndReturnsToItsTarget) {

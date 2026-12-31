@@ -64,6 +64,7 @@ void GimbalSubsystem::refresh() {
 
     // A motor can obey a command before its first feedback arrives, so an offline one gets zero too.
     if (!isYawMotorOnline() || wasYawMotorOffline) {
+        absoluteYawRate.reset();
         yawController.clearBuildup();
         yawMotorVoltage = 0;
     }
