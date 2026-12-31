@@ -39,6 +39,10 @@ void GimbalSubsystem::refresh() {
 #endif
     if (isYawMotorOnline() && wasYawMotorOffline) {
         targetYawAngleWorld = yawAngleRelativeWorld;
+#if defined(SENTRY)
+        // The absolute sensor already saw any turn made while the rotor went unread.
+        resetYawEncoder();
+#endif
     }
 
     yawAngularVelocity = drivers->bmi088.getGz();
@@ -132,6 +136,10 @@ void GimbalSubsystem::resetEncoderIfGainPower() {
 #else
     if (ready) return;
 #endif
+    resetYawEncoder();
+}
+
+void GimbalSubsystem::resetYawEncoder() {
 #if defined(SENTRY)
     encoderOffset = drivers->adc1_pa6_read() * (-2 * PI / 4096) + YAW_OFFSET;
 #endif

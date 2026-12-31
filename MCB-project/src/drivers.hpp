@@ -23,6 +23,7 @@
 
 #include "tap/drivers.hpp"
 #ifdef MCB_HOSTED
+#include <cmath>
 #include "hosted/sensors.hpp"
 #endif
 
@@ -116,7 +117,8 @@ public:
 
     uint16_t adc1_pa6_read() {
 #ifdef PLATFORM_HOSTED
-        return 0;
+        const float turns = -hosted::sensors.jointYaw / (2 * static_cast<float>(M_PI));
+        return static_cast<uint16_t>(std::lround((turns - std::floor(turns)) * 4096)) % 4096;
 #else
         ADC1->CR2 |= ADC_CR2_SWSTART;
 
