@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include "YawControllerConstants.hpp"
 
 namespace subsystems {
@@ -19,9 +20,9 @@ public:
 
     void estimateYawPos(float& currentPosition, float& currentVelocity, float currentDrivetrainVelocity);
 
-    void clearBuildup() {
+    void clearBuildup(float currentVelocity = 0) {
         buildup = 0;
-        pastTargetVelocity = 0;
+        pastTargetVelocity = std::clamp(currentVelocity, -::VELO_MAX, ::VELO_MAX);
         pastOutput = 0;
         pastTorque = 0;
         twistStarted = false;

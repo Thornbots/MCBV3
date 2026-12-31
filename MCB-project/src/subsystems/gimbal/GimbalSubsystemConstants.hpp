@@ -31,6 +31,7 @@ static constexpr float PITCH_OFFSET = (0.01 ) * PI_CONST;  // rad
 static constexpr float SECOND_PITCH_OFFSET = 0.85f;  // rad; looks down to fit the sizing box
 
 static constexpr float YAW_TOTAL_RATIO = 32319.0f / 748.0f;  // rotor turns per yaw turn
+static constexpr bool YAW_RECONNECT_KEEPS_SPEED = true;
 
 static constexpr int YAW_DIST_RANGE = 18000;
 
@@ -50,6 +51,7 @@ static constexpr float PITCH_OFFSET = -0.26f;  // rad
 static constexpr float SECOND_PITCH_OFFSET = 0.1f;
 
 static constexpr float YAW_TOTAL_RATIO = 32319.0f / 748.0f;  // rotor turns per yaw turn
+static constexpr bool YAW_RECONNECT_KEEPS_SPEED = true;
 
 static constexpr int YAW_DIST_RANGE = 18000;
 
@@ -76,6 +78,8 @@ static constexpr float PITCH_OFFSET = 1.26;  // rad
 static constexpr float SECOND_PITCH_OFFSET = 0.08 * PI_CONST;
 
 static constexpr float YAW_TOTAL_RATIO = 32319.0f / 748.0f;  // rotor turns per yaw turn
+// Starting at the measured speed overshoots further on a spinning chassis.
+static constexpr bool YAW_RECONNECT_KEEPS_SPEED = false;
 
 static constexpr int YAW_DIST_RANGE = 16384 / 4;  // 5 A
 
@@ -93,6 +97,7 @@ static constexpr float MAX_PITCH_DOWN = PI_CONST / 180 * 18;
 static constexpr float YAW_OFFSET = 3 * PI_CONST / 4;
 
 static constexpr float YAW_TOTAL_RATIO = 1.0f;  // rotor turns per yaw turn
+static constexpr bool YAW_RECONNECT_KEEPS_SPEED = false;
 
 static constexpr float PITCH_OFFSET = -0.48 * PI_CONST;  // rad
 
