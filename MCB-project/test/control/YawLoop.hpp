@@ -10,14 +10,15 @@
 namespace control_sim {
 class YawLoop {
 public:
-    explicit YawLoop(const subsystems::YawTuning& tuning = {}) : controller(tuning) {}
+    explicit YawLoop(const subsystems::YawTuning& tuning = {}, bool keepsSpeed = YAW_RECONNECT_KEEPS_SPEED)
+        : controller(tuning), keepsSpeed(keepsSpeed) {}
 
     // refresh() sends the last tick's result, then the command runs.
     void tick(float rotorRpm, float yaw, float yawRate, float target, float targetRate, bool online = true) {
         constexpr float kRpm = 2 * PI / 60;
         const float chassisRate = yawRate - rotorRpm * kRpm / YAW_TOTAL_RATIO;
         if (!online || wasOffline) {
-            controller.clearBuildup(YAW_RECONNECT_KEEPS_SPEED ? yawRate : 0);
+            controller.clearBuildup(keepsSpeed ? yawRate : 0);
             next = 0;
         }
         wasOffline = !online;
@@ -29,6 +30,7 @@ public:
 
 private:
     subsystems::YawController controller;
+    bool keepsSpeed;
     bool wasOffline = true;
     int next = 0;
 };

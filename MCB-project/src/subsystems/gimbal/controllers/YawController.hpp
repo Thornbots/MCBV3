@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include "YawControllerConstants.hpp"
 
 namespace subsystems {
@@ -21,7 +22,7 @@ public:
 
     void clearBuildup(float currentVelocity = 0) {
         buildup = 0;
-        pastTargetVelocity = currentVelocity;
+        pastTargetVelocity = std::clamp(currentVelocity, -::VELO_MAX, ::VELO_MAX);
         pastOutput = 0;
         pastTorque = 0;
         twistStarted = false;

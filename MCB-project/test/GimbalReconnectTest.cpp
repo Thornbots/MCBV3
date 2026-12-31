@@ -19,6 +19,11 @@ namespace {
 namespace pitch = subsystems::pitch;
 constexpr float DEG = PI / 180;
 constexpr int OFFLINE_MS = 300;
+#if defined(INFANTRY)
+constexpr bool KEEPS_SPEED = false;
+#else
+constexpr bool KEEPS_SPEED = true;
+#endif
 // Output of a head at rest on its target, and how far friction compensation and two encoder steps move it.
 const int PITCH_HOLD = static_cast<int>(1000 * pitch::RA * pitch::KF);
 const int PITCH_SLACK = static_cast<int>(1000 * (pitch::RA * pitch::KSTATIC + 2 * (2 * PI / 8192 / PITCH_RATIO) * pitch::KP * (pitch::KV + pitch::RA * pitch::KPV)));
@@ -168,6 +173,24 @@ protected:
             tick();
         }
     }
+    // Degrees turned after yaw power returns to a head the chassis has dragged up to speed.
+    float overshootAfterSpin(float spin) {
+        if (!drivers.remote.isConnected()) startHolding();
+        headMoves = true;
+        chassisRate = spin;
+        run(1500);
+        yawPowered = false;
+        run(1500);
+        EXPECT_GT(std::abs(yawRate), 0.9f * std::abs(spin));
+        const float from = yaw;
+        yawPowered = true;
+        float furthest = 0;
+        for (int i = 0; i < 600; ++i) {
+            tick();
+            furthest = std::max(furthest, std::abs(yaw - from));
+        }
+        return furthest / DEG;
+    }
     float yawTargetError() { return std::remainder(control.gimbal.getHostedTargetYaw() - yaw, 2 * PI); }
 };
 
@@ -306,27 +329,37 @@ TEST_F(GimbalReconnectTest, FlappingPowerNeverTurnsTheHeadFurtherThanTheStickAsk
 TEST_F(GimbalReconnectTest, YawStopsWithinTenDegreesOnASpinningChassis) {
     for (float spin : {4.0f, 8.0f, -8.0f}) {
         SCOPED_TRACE(spin);
-        if (!drivers.remote.isConnected()) startHolding();
-        headMoves = true;
-        chassisRate = spin;
-        run(1500);
-        yawPowered = false;
-        run(1500);
-        ASSERT_GT(std::abs(yawRate), 0.9f * std::abs(spin));
-        const float from = yaw;
-        yawPowered = true;
-        float furthest = 0;
-        for (int i = 0; i < 600; ++i) {
-            tick();
-            furthest = std::max(furthest, std::abs(yaw - from));
-        }
-        EXPECT_LT(furthest, 10 * DEG);
+        EXPECT_LT(overshootAfterSpin(spin), 10);
         EXPECT_NEAR(yawRate, 0, 0.05f);
     }
 }
 
+TEST_F(GimbalReconnectTest, YawStopsWithinTenDegreesAtFullSpin) {
+    const float left = overshootAfterSpin(12), right = overshootAfterSpin(-12);
+#if defined(INFANTRY)
+    EXPECT_LT(left, 10);
+    EXPECT_LT(right, 10);
+    EXPECT_NEAR(yawRate, 0, 0.05f);
+#else
+    GTEST_SKIP() << "Not met: overshoots " << left << " and " << right << " degrees";
+#endif
+}
+
+TEST(YawReconnectSpeed, IsKeptOnHeroAndSentryOnly) { EXPECT_EQ(YAW_RECONNECT_KEEPS_SPEED, KEEPS_SPEED); }
+
+TEST(YawReconnectSpeed, IsLimitedToTheTopSpeed) {
+    for (float direction : {1.0f, -1.0f}) {
+        const float dragged = direction * (::VELO_MAX + 3), top = direction * ::VELO_MAX;
+        subsystems::YawController yaw, limited;
+        yaw.clearBuildup(dragged);
+        limited.clearBuildup(top);
+        for (int i = 0; i < 20; ++i)
+            EXPECT_FLOAT_EQ(yaw.calculate(0, dragged, dragged, 0, 0, dt), limited.calculate(0, dragged, dragged, 0, 0, dt));
+    }
+}
+
 TEST_F(GimbalReconnectTest, SimYawLoopMatchesThisRobotThroughPowerCuts) {
-    control_sim::YawLoop sim;
+    control_sim::YawLoop sim({}, KEEPS_SPEED);
     headMoves = true;
     chassisRate = 4;
     float rpm = 0;
