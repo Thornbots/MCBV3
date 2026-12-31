@@ -46,13 +46,13 @@ public:
     Aim(subsystems::GimbalSubsystem* gimbal, bool withRates) : gimbal(gimbal), withRates(withRates) { addSubsystemRequirement(gimbal); }
     void initialize() override {}
     void execute() override {
-        if (withRates) gimbal->setAnglesWithRates(heading, 0, 0, 0);
-        else gimbal->setAngles(heading, 0);
+        if (withRates) gimbal->setAnglesWithRates(heading, pitch, 0, 0);
+        else gimbal->setAngles(heading, pitch);
     }
     void end(bool) override {}
     bool isFinished() const override { return false; }
     const char* getName() const override { return "aim"; }
-    float heading = 0;
+    float heading = 0, pitch = 0;
 
 private:
     subsystems::GimbalSubsystem* gimbal;
@@ -309,6 +309,49 @@ TEST_F(GimbalReconnectTest, PitchDropsWithThePowerAndReturnsToItsTarget) {
     EXPECT_LT(pitchOutput.back(), PITCH_HOLD - PITCH_SLACK - 500) << firstTicks(pitchOutput);
 }
 
+// A whole run of its own, so two can be compared tick by tick.
+class MovingPitchRun : public GimbalReconnectTest {
+public:
+    void TestBody() override {}
+    std::vector<int> pitchOutputs(bool cutYaw) {
+        SetUp();
+        startHolding();
+        Aim aim(&control.gimbal, false);
+        drivers.commandScheduler.addCommand(&aim);
+        clearOutputs();
+        for (int i = 0; i < 3000; ++i) {
+            yawPowered = !cutYaw || i % 500 < 200;
+            aim.pitch = 4 * DEG * std::sin(0.02f * i);
+            // Far enough off that a cleared controller would have to speed up again.
+            pitchAngle = -aim.pitch;
+            tick();
+            sawYawOffline |= !control.gimbal.isYawMotorOnline();
+        }
+        drivers.commandScheduler.removeCommand(&aim, true);
+        TearDown();
+        return pitchOutput;
+    }
+    bool sawYawOffline = false;
+};
+
+TEST(GimbalReconnect, YawPowerLossLeavesPitchUntouched) {
+    std::vector<int> powered, cut;
+    {
+        MovingPitchRun run;
+        powered = run.pitchOutputs(false);
+        ASSERT_FALSE(run.sawYawOffline);
+    }
+    {
+        MovingPitchRun run;
+        cut = run.pitchOutputs(true);
+        ASSERT_TRUE(run.sawYawOffline);
+    }
+    const auto [low, high] = std::minmax_element(powered.begin(), powered.end());
+    ASSERT_GT(*high - *low, 500);
+    ASSERT_EQ(powered.size(), cut.size());
+    for (size_t i = 0; i < powered.size(); ++i) ASSERT_EQ(cut[i], powered[i]) << "ms " << i;
+}
+
 TEST_F(GimbalReconnectTest, FlappingPowerNeverTurnsTheHeadFurtherThanTheStickAsks) {
     startHolding();
     headMoves = true;
@@ -345,6 +388,9 @@ TEST_F(GimbalReconnectTest, YawStopsNearItsShortestDistanceAtEight) {
     const float limit = std::min(10.0f, stoppingLimit(8));
     const float left = overshootAfterSpin(8), right = overshootAfterSpin(-8);
 #if defined(INFANTRY)
+    // Temporary, until #204 meets the limit: it overshoots 4.11 and must not get worse.
+    EXPECT_LT(left, 4.3f);
+    EXPECT_LT(right, 4.3f);
     GTEST_SKIP() << "Not met: overshoots " << left << " and " << right << " degrees, limit " << limit;
 #else
     EXPECT_LT(left, limit);
