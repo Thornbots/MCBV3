@@ -61,14 +61,16 @@ void GimbalSubsystem::refresh() {
 
     driveTrainAngularVelocity = yawAngularVelocity - getYawVel();
     yawAngleRelativeWorld = drivers->bmi088.getYaw();
+
+    // A motor can obey a command before its first feedback arrives, so an offline one gets zero too.
+    if (!isYawMotorOnline() || wasYawMotorOffline) {
+        yawController.clearBuildup();
+        yawMotorVoltage = 0;
+    }
+    wasYawMotorOffline = !isYawMotorOnline();
+
     motorPitch->setDesiredOutput(pitchMotorVoltage);
     motorYaw->setDesiredOutput(yawMotorVoltage);
-
-    if (isYawMotorOnline()) {
-        wasYawMotorOffline = false;
-    } else {
-        wasYawMotorOffline = true;
-    }
 }
 
 void GimbalSubsystem::setAngles(float yawAngle, float pitchAngle) {

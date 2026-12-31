@@ -61,7 +61,7 @@ for robot in SENTRY HERO INFANTRY; do
         if [[ "$source" == */HeroIndexerSubsystem.cpp && "$robot" != HERO ]]; then continue; fi
         robot_sources+=("$source")
     done
-    printf '%s\n' "${robot_sources[@]}" test/ImuRecalResumeTest.cpp test/YawZeroTest.cpp | xargs -P "${JOBS:-2}" -I{} bash -c '
+    printf '%s\n' "${robot_sources[@]}" test/ImuRecalResumeTest.cpp test/YawZeroTest.cpp test/GimbalReconnectTest.cpp | xargs -P "${JOBS:-2}" -I{} bash -c '
         source=$1; objdir=$2; shift 2
         "$@" -c "$source" -o "$objdir/${source//\//_}.o"' _ {} "$objdir" \
         "${CXX:-g++}" -std=c++20 -Wall -Wextra -Werror -funsigned-char -funsigned-bitfields \
