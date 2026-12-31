@@ -13,6 +13,7 @@
 #include "hosted/clock.hpp"
 #include "hosted/uart.hpp"
 #include "robots/RobotControl.hpp"
+#include "test/control/YawLoop.hpp"
 
 namespace {
 namespace pitch = subsystems::pitch;
@@ -101,22 +102,28 @@ protected:
         std::copy(bytes, bytes + 8, message.data);
         motor.processMessage(message);
     }
-    void tick() {
-        if (remoteOn && hosted::timeMs % 10 == 0) sendRemote();
-        drivers.remote.read();
+    void sense() {
         if (yawPowered) feed(control.hardware.yawMotor, (yaw - chassisYaw) * YAW_TOTAL_RATIO, (yawRate - chassisRate) * YAW_TOTAL_RATIO);
         auto& pitchMotor = control.hardware.pitchMotor;
-        const int mount = pitchMotor.isMotorInverted() ? -1 : 1;
-        if (pitchPowered) feed(pitchMotor, mount * (pitchAngle + PITCH_OFFSET) * PITCH_RATIO, 0);
+        if (pitchPowered) feed(pitchMotor, pitchMount() * (pitchAngle + PITCH_OFFSET) * PITCH_RATIO, 0);
         imu.emplace_back(yaw, yawRate);
         const auto seen = headMoves ? imu.front() : imu.back();
         imu.pop_front();
         hosted::sensors.yaw = std::remainder(seen.first, 2 * PI);
         hosted::sensors.yawRate = seen.second;
+    }
+    int pitchMount() { return control.hardware.pitchMotor.isMotorInverted() ? -1 : 1; }
+    void tick() {
+        if (remoteOn && hosted::timeMs % 10 == 0) sendRemote();
+        drivers.remote.read();
+        sense();
         drivers.commandScheduler.run();
         control.update();
         yawOutput.push_back(control.hardware.yawMotor.getOutputDesired());
-        pitchOutput.push_back(mount * pitchMotor.getOutputDesired());
+        pitchOutput.push_back(pitchMount() * control.hardware.pitchMotor.getOutputDesired());
+        advance();
+    }
+    void advance() {
         ++hosted::timeMs;
         chassisYaw += chassisRate * 0.001f;
         if (headMoves) moveHead();
@@ -270,5 +277,79 @@ TEST_F(GimbalReconnectTest, PitchDropsWithThePowerAndReturnsToItsTarget) {
     run(100);
     EXPECT_FLOAT_EQ(control.gimbal.getPrevTargetPitch(), target);
     EXPECT_LT(pitchOutput.back(), PITCH_HOLD - PITCH_SLACK - 500) << firstTicks(pitchOutput);
+}
+
+TEST_F(GimbalReconnectTest, FlappingPowerNeverTurnsTheHeadFurtherThanTheStickAsks) {
+    startHolding();
+    headMoves = true;
+    const auto turned = [&](auto drive) {
+        const float from = yaw;
+        stick = 1300;
+        drive();
+        stick = 1024;
+        run(500);
+        return std::abs(yaw - from);
+    };
+    const float asked = turned([&] { run(2000); });
+    const float flapped = turned([&] {
+        for (int i = 0; i < 10; ++i) {
+            yawPowered = false;
+            run(150);
+            yawPowered = true;
+            run(50);
+        }
+    });
+    EXPECT_GT(asked, 200 * DEG);
+    EXPECT_LT(flapped, asked);
+}
+
+TEST_F(GimbalReconnectTest, YawStopsWithinTenDegreesOnASpinningChassis) {
+    for (float spin : {4.0f, 8.0f, -8.0f}) {
+        SCOPED_TRACE(spin);
+        if (!drivers.remote.isConnected()) startHolding();
+        headMoves = true;
+        chassisRate = spin;
+        run(1500);
+        yawPowered = false;
+        run(1500);
+        ASSERT_GT(std::abs(yawRate), 0.9f * std::abs(spin));
+        const float from = yaw;
+        yawPowered = true;
+        float furthest = 0;
+        for (int i = 0; i < 600; ++i) {
+            tick();
+            furthest = std::max(furthest, std::abs(yaw - from));
+        }
+        EXPECT_LT(furthest, 10 * DEG);
+        EXPECT_NEAR(yawRate, 0, 0.05f);
+    }
+}
+
+TEST_F(GimbalReconnectTest, SimYawLoopMatchesThisRobotThroughPowerCuts) {
+    control_sim::YawLoop sim;
+    headMoves = true;
+    chassisRate = 4;
+    float rpm = 0;
+    int worst = 0, largest = 0, reconnects = 0;
+    bool wasOnline = false;
+    for (int n = 0; n < 4000; ++n) {
+        yawPowered = n % 1000 < 600;
+        if (yawPowered) rpm = std::lround((yawRate - chassisRate) * YAW_TOTAL_RATIO * 60 / (2 * M_PI));
+        sense();
+        const float target = 0.4f * std::sin(0.004f * n), rate = 1.6f * std::cos(0.004f * n);
+        control.gimbal.refresh();
+        control.gimbal.setAnglesWithRates(target, 0, rate, 0);
+        const bool online = control.gimbal.isYawMotorOnline();
+        reconnects += online && !wasOnline;
+        wasOnline = online;
+        sim.tick(rpm, hosted::sensors.yaw, hosted::sensors.yawRate, target, rate, online);
+        yawOutput.push_back(control.hardware.yawMotor.getOutputDesired());
+        worst = std::max(worst, std::abs(yawOutput.back() - sim.out));
+        largest = std::max(largest, std::abs(yawOutput.back()));
+        advance();
+    }
+    EXPECT_EQ(reconnects, 4);
+    EXPECT_LE(worst, 20);
+    EXPECT_GT(largest, 2000);
 }
 }  // namespace

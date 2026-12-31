@@ -19,9 +19,9 @@ public:
 
     void estimateYawPos(float& currentPosition, float& currentVelocity, float currentDrivetrainVelocity);
 
-    void clearBuildup() {
+    void clearBuildup(float currentVelocity = 0) {
         buildup = 0;
-        pastTargetVelocity = 0;
+        pastTargetVelocity = currentVelocity;
         pastOutput = 0;
         pastTorque = 0;
         twistStarted = false;

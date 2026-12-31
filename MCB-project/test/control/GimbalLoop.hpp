@@ -1,8 +1,5 @@
 // Copyright 2026 Thornbots. SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#ifndef PI
-#define PI 3.14159265358979f  // GimbalSubsystemConstants.hpp takes it from CMSIS
-#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -10,6 +7,7 @@
 #include <vector>
 #include "GimbalPlant.hpp"
 #include "RecordedTilt.hpp"
+#include "YawLoop.hpp"
 #include "subsystems/gimbal/GimbalSubsystemConstants.hpp"
 #include "subsystems/gimbal/controllers/PitchController.hpp"
 #include "subsystems/gimbal/controllers/YawController.hpp"
@@ -53,9 +51,6 @@ private:
     void advance(Tilt& base, const Imu& imu, const Drive& drive, const Feedback& f) {
         constexpr float kRpm = 2 * PI / 60;
         base.update(imu.gx, imu.gy, imu.gz, dt);
-        const float yawRate = imu.gz;
-        const float chassisRate = yawRate - static_cast<float>(f.yawRpm) * kRpm / YAW_TOTAL_RATIO;
-        yawOut = nextYaw;
         pitchOut = nextPitch;
 
         const float holdTilt = c.holdsWorld ? base.holdAngle : 0;
@@ -66,17 +61,17 @@ private:
         if ((target >= MAX_PITCH_UP && rate > 0) || (target <= -MAX_PITCH_DOWN && rate < 0)) rate = 0;
         nextPitch = static_cast<int>(1000 * pitch.calculateWithRate(
             f.pitchEncoder, static_cast<float>(f.pitchRpm) * kRpm / PITCH_RATIO, target, rate, dt));
-        nextYaw = static_cast<int>(1000 * yaw.calculate(
-            imu.yaw, yawRate, chassisRate, drive.yaw, drive.yawRate, dt));
+        yaw.tick(f.yawRpm, imu.yaw, imu.gz, drive.yaw, drive.yawRate);
+        yawOut = yaw.out;
         posePitch = static_cast<float>(f.pitchEncoder) + base.angle;
     }
 
     LoopConfig c;
-    subsystems::YawController yaw;
+    YawLoop yaw;
     subsystems::PitchController pitch;
     BaseTilt tilt;
     RecordedTilt recorded;
-    int nextYaw = 0, nextPitch = 0;
+    int nextPitch = 0;
 };
 
 struct Trace {
