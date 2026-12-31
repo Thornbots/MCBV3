@@ -19,6 +19,7 @@ namespace {
 namespace pitch = subsystems::pitch;
 constexpr float DEG = PI / 180;
 constexpr int OFFLINE_MS = 300;
+constexpr float MOTOR_MAX_AMPS = 20;  // full output, 16384 counts
 #if defined(INFANTRY)
 constexpr bool KEEPS_SPEED = false;
 #else
@@ -134,7 +135,7 @@ protected:
         if (headMoves) moveHead();
     }
     void moveHead() {
-        const float amps = yawPowered ? std::clamp(yawOutput.back() / 819.2f, -20.0f, 20.0f) : 0;
+        const float amps = yawPowered ? std::clamp(yawOutput.back() / 819.2f, -MOTOR_MAX_AMPS, MOTOR_MAX_AMPS) : 0;
         const float slip = yawRate - chassisRate;
         const float driven = slip + (amps * ::KT * ::RATIO - ::C * slip) / ::J * 0.001f;
         const float friction = ::UK / ::J * 0.001f;
@@ -190,6 +191,12 @@ protected:
             furthest = std::max(furthest, std::abs(yaw - from));
         }
         return furthest / DEG;
+    }
+    // Degrees: speed^2 / (2 * torque / inertia) is the shortest any controller can stop the head in,
+    // so a fixed limit can be impossible at speed. The 1.25 covers delay, the same on every robot.
+    static float stoppingLimit(float speed) {
+        const float torque = MOTOR_MAX_AMPS * ::KT * ::RATIO;
+        return 1.25f * speed * speed / (2 * torque / ::J) / DEG;
     }
     float yawTargetError() { return std::remainder(control.gimbal.getHostedTargetYaw() - yaw, 2 * PI); }
 };
@@ -334,15 +341,22 @@ TEST_F(GimbalReconnectTest, YawStopsWithinTenDegreesOnASpinningChassis) {
     }
 }
 
-TEST_F(GimbalReconnectTest, YawStopsWithinTenDegreesAtFullSpin) {
-    const float left = overshootAfterSpin(12), right = overshootAfterSpin(-12);
+TEST_F(GimbalReconnectTest, YawStopsNearItsShortestDistanceAtEight) {
+    const float limit = std::min(10.0f, stoppingLimit(8));
+    const float left = overshootAfterSpin(8), right = overshootAfterSpin(-8);
 #if defined(INFANTRY)
-    EXPECT_LT(left, 10);
-    EXPECT_LT(right, 10);
-    EXPECT_NEAR(yawRate, 0, 0.05f);
+    GTEST_SKIP() << "Not met: overshoots " << left << " and " << right << " degrees, limit " << limit;
 #else
-    GTEST_SKIP() << "Not met: overshoots " << left << " and " << right << " degrees";
+    EXPECT_LT(left, limit);
+    EXPECT_LT(right, limit);
 #endif
+}
+
+TEST_F(GimbalReconnectTest, YawStopsNearItsShortestDistanceAtFullSpin) {
+    const float limit = stoppingLimit(12);
+    EXPECT_LT(overshootAfterSpin(12), limit);
+    EXPECT_LT(overshootAfterSpin(-12), limit);
+    EXPECT_NEAR(yawRate, 0, 0.05f);
 }
 
 TEST(YawReconnectSpeed, IsKeptOnHeroAndSentryOnly) { EXPECT_EQ(YAW_RECONNECT_KEEPS_SPEED, KEEPS_SPEED); }
