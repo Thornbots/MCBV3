@@ -1,7 +1,6 @@
 // Copyright 2026 Thornbots. SPDX-License-Identifier: GPL-3.0-or-later
 // Built once per robot by tools/test_hosted_cpp.sh; the sentry has an absolute yaw encoder.
 #include <gtest/gtest.h>
-#ifndef SENTRY
 #include <sys/socket.h>
 #include <unistd.h>
 #include <cmath>
@@ -66,6 +65,8 @@ protected:
             drivers.remote.read();
             if (motorOn) sendYawFeedback();
             hosted::sensors.yaw = head;
+            hosted::sensors.jointYaw = head;
+            control.updateMapping();
             drivers.commandScheduler.run();
             control.update();
             yawOutput.push_back(control.hardware.yawMotor.getOutputDesired());
@@ -98,6 +99,7 @@ protected:
     }
 };
 
+#ifndef SENTRY
 TEST_F(YawZeroTest, RemoteDropoutKeepsTheHeadAngle) {
     bootStraightAhead();
     turnHeadTo(90 * DEG);
@@ -197,5 +199,81 @@ TEST_F(YawZeroTest, HeadIsNeverDrivenByPowerOnOrReconnect) {
     ASSERT_EQ(stickOutput[0].size(), stickOutput[1].size());
     for (size_t i = 0; i < stickOutput[0].size(); ++i) EXPECT_NEAR(stickOutput[0][i], stickOutput[1][i], 2) << "ms " << i;
 }
-}  // namespace
+#else
+constexpr float SENSOR_STEP = 2 * PI / 4096;
+constexpr float HAND_TURNS[] = {1, -1, 3, -3, 4, -4, 5, -5, 8.33f, -8.33f, 12, -12, 60, -60, 170, -170};  // degrees
+
+class SentryYawTest : public YawZeroTest {
+protected:
+    float yawError() { return std::remainder(yaw() - head, 2 * PI); }
+};
+
+TEST_F(SentryYawTest, HandTurnWithoutPowerIsCountedOnce) {
+    bootStraightAhead();
+    for (float turn : HAND_TURNS) {
+        SCOPED_TRACE(turn);
+        motorOn = false;
+        run(300);
+        ASSERT_FALSE(control.gimbal.isYawMotorOnline());
+        turnHeadTo(head + turn * DEG);
+        EXPECT_NEAR(yawError(), 0, SENSOR_STEP);
+        motorOn = true;
+        run(1);
+        EXPECT_NEAR(yawError(), 0, SENSOR_STEP);
+        run(100);
+        EXPECT_NEAR(yawError(), 0, SENSOR_STEP);
+        turnHeadTo(head + 25 * DEG);
+        EXPECT_NEAR(yawError(), 0, SENSOR_STEP);
+    }
+}
+
+TEST_F(SentryYawTest, HandTurnAsPowerReturnsIsCountedOnce) {
+    bootStraightAhead();
+    for (float turn : HAND_TURNS) {
+        SCOPED_TRACE(turn);
+        motorOn = false;
+        run(300);
+        head += turn * DEG;
+        motorOn = true;
+        run(1);
+        EXPECT_NEAR(yawError(), 0, SENSOR_STEP);
+    }
+}
+
+TEST_F(SentryYawTest, MotorPoweredAfterTheRemoteReadsTheSensor) {
+    motorOn = false;
+    head = 50 * DEG;
+    remoteOn = true;
+    run(200);
+    motorOn = true;
+    run(30);
+    EXPECT_NEAR(yawError(), 0, SENSOR_STEP);
+}
+
+TEST_F(SentryYawTest, RemoteDropoutReadsTheSensor) {
+    bootStraightAhead();
+    remoteOn = false;
+    run(300);
+    turnHeadTo(-40 * DEG);
+    remoteOn = true;
+    run(30);
+    EXPECT_NEAR(yawError(), 0, SENSOR_STEP);
+}
+
+TEST_F(SentryYawTest, MappingAimsAtTheChassisFrontAfterAHandTurn) {
+    bootStraightAhead();
+    drivers.mapping.requestStart();
+    run(50);
+    ASSERT_TRUE(drivers.commandScheduler.isCommandScheduled(&control.mappingCommand));
+    for (float turn : {4.0f, -4.0f, 12.0f, -60.0f}) {
+        SCOPED_TRACE(turn);
+        motorOn = false;
+        run(300);
+        turnHeadTo(head + turn * DEG);
+        motorOn = true;
+        run(5);
+        EXPECT_NEAR(std::remainder(control.gimbal.getHostedTargetYaw(), 2 * PI), 0, SENSOR_STEP);
+    }
+}
 #endif
+}  // namespace

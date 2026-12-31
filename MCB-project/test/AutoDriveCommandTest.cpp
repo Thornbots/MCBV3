@@ -306,13 +306,16 @@ TEST_F(AutoDriveCommandTest, ReversingToThePreviousGoalLeavesTheCornerImmediatel
 TEST_F(AutoDriveCommandTest, HostedYawHomesAcrossTheRotorWrapAndKeepsTrackingTurns) {
     constexpr uint16_t ticksPerTurn = 8192;
     constexpr float radiansPerTick = 2 * PI / (ticksPerTurn * YAW_TOTAL_RATIO);
+    constexpr float sensorStep = 2 * PI / 4096;  // the start angle comes from the absolute sensor
+    hosted::sensors.jointYaw = -4 * radiansPerTick;
     yawMotorFeedback(ticksPerTurn - 4);
     yawMotorFeedback(ticksPerTurn - 4);
-    EXPECT_NEAR(gimbal.getYawEncoderValue(), -4 * radiansPerTick, 1e-5f);
+    const float start = gimbal.getYawEncoderValue();
+    EXPECT_NEAR(start, -4 * radiansPerTick, sensorStep);
 
     for (uint16_t ticks = 1024; ticks <= 2 * ticksPerTurn; ticks += 1024) {
         yawMotorFeedback(ticks % ticksPerTurn);
-        EXPECT_NEAR(gimbal.getYawEncoderValue(), ticks * radiansPerTick, 1e-5f);
+        EXPECT_NEAR(gimbal.getYawEncoderValue() - start, (ticks + 4) * radiansPerTick, 1e-5f);
     }
 }
 

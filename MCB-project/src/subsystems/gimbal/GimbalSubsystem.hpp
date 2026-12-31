@@ -109,5 +109,6 @@ private:
     int getYawVoltage(float driveTrainAngularVelocity, float yawAngleRelativeWorld, float yawAngularVelocity, float desiredAngleWorld, float inputVel, float dt);
 
     void resetEncoderIfGainPower();
+    void resetYawEncoder();
 };
 }  // namespace subsystems
