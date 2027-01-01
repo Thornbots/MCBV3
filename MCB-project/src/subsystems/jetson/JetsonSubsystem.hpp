@@ -153,6 +153,7 @@ private:
     uint32_t nextTelemetryMs = tap::arch::clock::getTimeMilliseconds() + 10U;
     uint32_t lastRefreshMs = tap::arch::clock::getTimeMilliseconds();
     uint8_t messageCount = 0;
+    bool refSysDue = false;
     std::array<uint8_t, 128> debugPayload{};
     size_t debugLength = 0;
     bool debugPending = false;

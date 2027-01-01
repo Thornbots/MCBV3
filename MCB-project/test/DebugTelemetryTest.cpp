@@ -113,7 +113,7 @@ TEST_F(DebugTelemetryTest, FloodPreservesMandatorySlotsAndReceiveAcrossPhasesAnd
     for (uint32_t phase : {0U, 1U, 7U, 997U, 0xFFFFFFD0U}) {
         reset(phase);
         uint8_t data[128]{};
-        uint32_t poses = 0, refs = 0, debug = 0, mandatory = 0;
+        uint32_t refs = 0, debug = 0, mandatory = 0;
         uint32_t delayedByDebug = 0, lastPose = 0, maxPoseGap = 0;
         uint64_t wireFreeUs = 0;
         for (uint32_t elapsed = 0; elapsed <= 6010; ++elapsed) {
@@ -154,6 +154,10 @@ TEST_F(DebugTelemetryTest, FloodPreservesMandatorySlotsAndReceiveAcrossPhasesAnd
                     EXPECT_EQ(length, 1U);
                     EXPECT_EQ(bytes[offset + 7], 7);
                     delayedByDebug = 0;
+                } else if (type == subsystems::REF_SYS) {
+                    // After every tenth POSE, without costing one.
+                    ++refs;
+                    EXPECT_EQ(mandatory, refs * 10U);
                 } else {
                     ++mandatory;
                     const uint32_t deadline = mandatory * 10;
@@ -161,21 +165,16 @@ TEST_F(DebugTelemetryTest, FloodPreservesMandatorySlotsAndReceiveAcrossPhasesAnd
                     EXPECT_LE(elapsed - deadline, 10U);
                     if (elapsed > deadline) ++delayedByDebug;
                     EXPECT_LE(delayedByDebug, 1U);
-                    EXPECT_EQ(type, mandatory % 10U == 0 ? subsystems::REF_SYS : subsystems::POSE);
-                    if (type == subsystems::POSE) {
-                        if (poses) maxPoseGap = std::max(maxPoseGap, elapsed - lastPose);
-                        lastPose = elapsed;
-                        if (mandatory <= 600) ++poses;
-                    }
-                    if (type == subsystems::REF_SYS && mandatory <= 600) ++refs;
+                    EXPECT_EQ(type, subsystems::POSE);
+                    if (mandatory > 1) maxPoseGap = std::max(maxPoseGap, elapsed - lastPose);
+                    lastPose = elapsed;
                 }
                 offset += length + 9;
             }
         }
         EXPECT_GE(mandatory, 600U);
-        EXPECT_EQ(poses, 540U);
-        EXPECT_EQ(refs, 60U);
-        EXPECT_LE(maxPoseGap, 30U);
+        EXPECT_GE(refs, 59U);
+        EXPECT_LE(maxPoseGap, 20U);
         EXPECT_GT(debug, 200U);
 
     }
@@ -240,12 +239,22 @@ TEST_F(DebugTelemetryTest, FailedDebugIsDroppedAndStillChargedAgainstBudget) {
     EXPECT_TRUE(debugSent);
 }
 
-TEST_F(DebugTelemetryTest, NoProducerSendsOnlyTelemetry) {
-    for (hosted::timeMs = 0; hosted::timeMs <= 100; ++hosted::timeMs) {
+TEST_F(DebugTelemetryTest, PoseKeepsEverySlotAndRefSysFollowsEveryTenth) {
+    uint32_t refs = 0;
+    for (hosted::timeMs = 0; hosted::timeMs <= 1005; ++hosted::timeMs) {
         control->jetson.refresh();
-        auto bytes = output();
-        if (!bytes.empty()) { EXPECT_NE(bytes[5], subsystems::DEBUG); }
+        const auto bytes = output();
+        if (hosted::timeMs != 0 && hosted::timeMs % 10 == 0) {
+            ASSERT_EQ(bytes.size(), 34U) << hosted::timeMs;
+            EXPECT_EQ(bytes[5], subsystems::POSE);
+        } else if (!bytes.empty()) {
+            ASSERT_EQ(bytes.size(), 20U) << hosted::timeMs;
+            EXPECT_EQ(bytes[5], subsystems::REF_SYS);
+            EXPECT_EQ(hosted::timeMs / 100, ++refs);
+            EXPECT_LE(hosted::timeMs % 100, 4U);
+        }
     }
+    EXPECT_EQ(refs, 10U);
 }
 
 TEST_F(DebugTelemetryTest, CalibrationPauseStartsFreshCycleAcrossRollover) {
@@ -265,9 +274,8 @@ TEST_F(DebugTelemetryTest, CalibrationPauseStartsFreshCycleAcrossRollover) {
                 EXPECT_TRUE(bytes.empty()) << "resume elapsed=" << elapsed;
             } else {
                 ASSERT_GE(bytes.size(), 9U);
-                const bool referee = elapsed == 100;
-                EXPECT_EQ(bytes.size(), referee ? 20U : 34U);
-                EXPECT_EQ(bytes[5], referee ? subsystems::REF_SYS : subsystems::POSE);
+                EXPECT_EQ(bytes.size(), 34U);
+                EXPECT_EQ(bytes[5], subsystems::POSE);
             }
         }
     }
