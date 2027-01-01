@@ -55,9 +55,10 @@ void JetsonSubsystem::serviceDebug() {
     if (!debugPending || !drivers->uart.isWireIdle()) return;
     const uint32_t now = tap::arch::clock::getTimeMilliseconds();
     const int32_t remainingMs = static_cast<int32_t>(nextTelemetryMs - now);
-    // Both frames must fit before the second deadline, with 1 ms of service each.
+    // All frames must fit before the second deadline, with 1 ms of service each.
+    const uint32_t refSysUs = messageCount == 9 ? UARTCommunication::wireTimeUs(sizeof(RefSys) + 9U) + 1000U : 0U;
     const uint32_t requiredUs = UARTCommunication::wireTimeUs(debugLength + 9U) +
-                                UARTCommunication::wireTimeUs(sizeof(Pose) + 9U) + 2000U;
+                                UARTCommunication::wireTimeUs(sizeof(Pose) + 9U) + 2000U + refSysUs;
     if (remainingMs <= 0 || requiredUs > (static_cast<uint32_t>(remainingMs) + 10U) * 1000U) return;
     // Charge even a failed write; never retry a partial frame.
     drivers->uart.sendMsg(debugPayload.data(), DEBUG, debugLength);
@@ -77,6 +78,7 @@ void JetsonSubsystem::refresh() {
     if (static_cast<uint32_t>(now - lastRefreshMs) > 100U) {
         nextTelemetryMs = now + 10U;
         messageCount = 0;
+        refSysDue = false;
     }
     lastRefreshMs = now;
     if (odo != nullptr) checkApplyRelocalize();
@@ -105,10 +107,9 @@ void JetsonSubsystem::refresh() {
 
     if (static_cast<int32_t>(now - nextTelemetryMs) >= 0) {
         if (!drivers->uart.isWireIdle()) return;
-        messageCount++;
         bool sent = false;
 
-        if (messageCount < 10 && odo != nullptr) {
+        if (odo != nullptr) {
             Pose p{
                 odo->getAimX(),
                 odo->getAimY(),
@@ -124,7 +125,7 @@ void JetsonSubsystem::refresh() {
 #endif
             };
             sent = sendMsg(&p);
-        } else if (messageCount < 10) {
+        } else {
             // No odometry: report (0, 0), so the Jetson still gets gimbal angles.
             Pose p{
                 0.0f,
@@ -135,29 +136,35 @@ void JetsonSubsystem::refresh() {
                 std::fmod(gimbal->getCurrentImuYaw() + odo::BOOT_YAW, 2 * PI),
                 OdomStatus::ODOM_I2C_DEAD};  // x, y and velocity have no source
             sent = sendMsg(&p);
-        } else {
-            const float chassisWorldYaw = drivers->bmi088.getYaw() - gimbal->getYawEncoderValue();
-            const float deltaAngleGotHitIn = drivers->hitTracker.getAngleForRefSys(chassisWorldYaw);
-            RefSys r{
-                (uint8_t)drivers->refWrapper.getGameStage(),
-                (uint16_t)drivers->refWrapper.getStageTime(),
-                drivers->refWrapper.getCurrentHp(),
-                drivers->refWrapper.getRedTeamId(),  // blue IDs are red + 100
-                deltaAngleGotHitIn,
-                (uint8_t) (drivers->refWrapper.isBlue() << 7 | 
-                drivers->refWrapper.isHealing() << 6 |
-                drivers->refWrapper.isInHealZone() << 5 |
-                drivers->refWrapper.isAtCenter() << 4 |
-                drivers->refWrapper.teamHasCenter() << 3 |
-                drivers->refWrapper.opponentHasCenter() << 2 |
-                drivers->refWrapper.chassisHasPower() << 1 |
-                drivers->refWrapper.gimbalHasPower())};
-            sent = sendMsg(&r);
-            if (sent) drivers->hitTracker.consumeReportedHit();
         }
-        if (!sent) { --messageCount; return; }
-        if (messageCount == 10) messageCount = 0;
+        if (!sent) return;
+        if (++messageCount == 10) {
+            messageCount = 0;
+            refSysDue = true;
+        }
         nextTelemetryMs += 10U; // Retain overdue slots; never skip a deadline.
+    } else if (refSysDue) {
+        // REF_SYS shares a slot with POSE: a missing POSE would leave the Jetson a 20 ms gap in head angles.
+        if (!drivers->uart.isWireIdle()) return;
+        const float chassisWorldYaw = drivers->bmi088.getYaw() - gimbal->getYawEncoderValue();
+        const float deltaAngleGotHitIn = drivers->hitTracker.getAngleForRefSys(chassisWorldYaw);
+        RefSys r{
+            (uint8_t)drivers->refWrapper.getGameStage(),
+            (uint16_t)drivers->refWrapper.getStageTime(),
+            drivers->refWrapper.getCurrentHp(),
+            drivers->refWrapper.getRedTeamId(),  // blue IDs are red + 100
+            deltaAngleGotHitIn,
+            (uint8_t) (drivers->refWrapper.isBlue() << 7 | 
+            drivers->refWrapper.isHealing() << 6 |
+            drivers->refWrapper.isInHealZone() << 5 |
+            drivers->refWrapper.isAtCenter() << 4 |
+            drivers->refWrapper.teamHasCenter() << 3 |
+            drivers->refWrapper.opponentHasCenter() << 2 |
+            drivers->refWrapper.chassisHasPower() << 1 |
+            drivers->refWrapper.gimbalHasPower())};
+        if (!sendMsg(&r)) return;
+        drivers->hitTracker.consumeReportedHit();
+        refSysDue = false;
     }
     serviceDebug();
 }
